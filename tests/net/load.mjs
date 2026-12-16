@@ -13,8 +13,13 @@ try {
   let done = false
   const peers = []
   for (let i = 0; i < count; i += 8) {
-    peers.push(...await Promise.all(Array.from({ length: Math.min(8, count - i) }, (_, j) =>
-      join(s, (i + j) % 4, 'pilot' + (i + j), '', i + j >= 64))))
+    peers.push(
+      ...(await Promise.all(
+        Array.from({ length: Math.min(8, count - i) }, (_, j) =>
+          join(s, (i + j) % 4, 'pilot' + (i + j), '', i + j >= 64),
+        ),
+      )),
+    )
   }
   console.log(count, 'WebSockets ready in', Math.round(performance.now() - start), 'ms')
   const opened = performance.now()
@@ -24,13 +29,17 @@ try {
       const data = await s.state()
       assert.equal(data.clients, count)
       max = Math.max(max, data.rss)
-      if (n % 5 === 0 || n + 1 >= seconds) console.log({
-        sec: n + 1, clients: data.clients, tasks: data.tasks,
-        MiB: +(data.rss / 1048576).toFixed(1), objects: data.objects,
-        roomHz: data.rooms.map(r => r.hz).join('/'),
-        maxStepUs: Math.max(...data.rooms.map(r => r.peakUs)),
-        polls: data.rooms.reduce((a, r) => a + r.qps, 0),
-      })
+      if (n % 5 === 0 || n + 1 >= seconds)
+        console.log({
+          sec: n + 1,
+          clients: data.clients,
+          tasks: data.tasks,
+          MiB: +(data.rss / 1048576).toFixed(1),
+          objects: data.objects,
+          roomHz: data.rooms.map((r) => r.hz).join('/'),
+          maxStepUs: Math.max(...data.rooms.map((r) => r.peakUs)),
+          polls: data.rooms.reduce((a, r) => a + r.qps, 0),
+        })
     }
     done = true
   }
@@ -50,13 +59,19 @@ try {
   await Promise.all([monitor(), ...peers.map(drive)])
   const duration = (performance.now() - opened) / 1000
   rtts.sort((a, b) => a - b)
-  const pct = f => +rtts[Math.floor(f * rtts.length)].toFixed(2)
-  console.log({ snapshots: total, perSecond: Math.round(total / duration), p50ms: pct(.5), p95ms: pct(.95),
-    p99ms: pct(.99), peakSampleMiB: +(max / 1048576).toFixed(1) })
+  const pct = (f) => +rtts[Math.floor(f * rtts.length)].toFixed(2)
+  console.log({
+    snapshots: total,
+    perSecond: Math.round(total / duration),
+    p50ms: pct(0.5),
+    p95ms: pct(0.95),
+    p99ms: pct(0.99),
+    peakSampleMiB: +(max / 1048576).toFixed(1),
+  })
   await delay(200)
   const final = await s.state()
   assert.equal(final.clients, 0)
-  assert.ok(final.rooms.every(r => r.players === 0 && r.reserved === 0 && r.watchers === 0))
+  assert.ok(final.rooms.every((r) => r.players === 0 && r.reserved === 0 && r.watchers === 0))
 } finally {
   await s.stop()
 }
