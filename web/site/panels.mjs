@@ -1,5 +1,6 @@
 import { $,on,notify,store } from './dom.mjs'
 import { icon,mountIcons } from './icons.mjs'
+import { InviteByte,InviteBuild,InviteRow } from './build/controls.mjs'
 import { leader,badge } from './hud.mjs'
 import { Tape,latest,download } from './replay.mjs'
 import { rooms,clock,levels } from './flight.mjs'
@@ -13,6 +14,23 @@ const button=(id,label,glyph='',primary=false)=>'<button id="'+id+'" class="'+(p
 const toggler=(id,text,flag)=>'<label class="toggle"><span>'+text+'</span><input type="checkbox" role="switch" id="'+id+'" '+(flag?'checked':'')+'></label>'
 const description=(me,room)=>me<0?'观战席':rooms[room]
 export const windows='https://github.com/mogud/arena/releases/latest/download/LinArena-windows-x64.zip'
+
+function qrCode(url) {
+  const bytes=new TextEncoder().encode(url)
+  bytes.forEach((b,i)=>InviteByte(i,b))
+  const size=InviteBuild(bytes.length)
+  if(!size)return null
+  const canvas=surface((size+8)*6), c=canvas.getContext('2d')
+  canvas.id='qr'
+  canvas.setAttribute('aria-label','局域网房间二维码')
+  c.fillStyle='white';c.fillRect(0,0,canvas.width,canvas.height)
+  c.fillStyle='#060b1e'
+  for(let y=0;y<size;y++) {
+    const bits=InviteRow(y)
+    for(let x=0;x<size;x++)if(bits & (1<<x))c.fillRect((x+4)*6,(y+4)*6,6,6)
+  }
+  return canvas
+}
 
 export class Panels {
   constructor(app){
@@ -256,6 +274,20 @@ export class Panels {
           } catch {input.select();this.error('链接已选中，请复制给同一网络的朋友')}
         }
         wrap.append(input,btn);section.append(wrap)
+        if(!base.startsWith('http://127.0.0.1:')&&input.value.length<=42){
+          const scan=document.createElement('button')
+          scan.className='ghost'
+          scan.textContent='扫码'
+          scan.onclick=()=>{
+            const open=$('qr')
+            const same=open?.previousElementSibling===wrap
+            open?.remove()
+            if(same)return
+            const code=qrCode(input.value)
+            if(code){wrap.after(code); code.scrollIntoView({block:'nearest'})}
+          }
+          wrap.append(scan)
+        }
       }
     }
     const update=async()=>{

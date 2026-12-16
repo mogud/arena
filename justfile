@@ -75,9 +75,10 @@ verify: check test
 
 # 浏览器测试专用，发布物无 Node 依赖
 qa:
-    npm install --prefix .lin/qa --ignore-scripts --no-audit --no-fund playwright-core@1.66.0
+    npm install --prefix .lin/qa --ignore-scripts --no-audit --no-fund playwright-core@1.66.0 jsqr@1.4.0
 
 browser: build
+    node tests/qr.mjs
     node tests/browser-local.mjs
     node tests/browser-net.mjs
 

@@ -1,0 +1,170 @@
+//! LAN invitations only. Fixed QR version 3-M (29×29), byte mode,
+//! 44 data + 26 parity codewords, mask 0. No address leaves this device.
+@file:Unsafe
+
+struct Symbol {
+	data: Array[I64, 42] = Array.Zero()
+	bits: Array[I64, 70] = Array.Zero()
+	pixels: Array[I32, 841] = Array.Zero()
+}
+
+unsafe var invite: ?^Symbol = .None
+
+fun Multiply(x: I64, y: I64) -> I64 {
+	var a = x
+	var b = y
+	var result = 0
+	for b > 0 {
+		if b & 1 != 0 {
+			result ^= a
+		}
+		b = b >> 1
+		a = a << 1
+		if a >= 256 {
+			a ^= 0x11d
+		}
+	}
+	result
+}
+
+fun Encode(s: ^Symbol, length: I64) {
+	s.bits[0] = 64 + length / 16
+	var carry = (length & 15) * 16
+	for i in 0..length {
+		s.bits[i + 1] = carry + s.data[i] / 16
+		carry = (s.data[i] & 15) * 16
+	}
+	s.bits[length + 1] = carry
+	for i in length + 2..44 {
+		s.bits[i] = if (i - length) % 2 == 0 { 236 } else { 17 }
+	}
+
+	// Build the Reed-Solomon generator over GF(256), then divide the
+	// zero-extended data polynomial and append its remainder.
+	var g = Array[I64, 27].Zero()
+	g[0] = 1
+	var factor = 1
+	for i in 0..26 {
+		var k = i + 1
+		for k > 0 {
+			g[k] ^= Multiply(g[k - 1], factor)
+			k -= 1
+		}
+		factor = Multiply(factor, 2)
+	}
+	var block = Array[I64, 70].Zero()
+	for i in 0..44 {
+		block[i] = s.bits[i]
+	}
+	for i in 0..44 {
+		let lead = block[i]
+		for j in 1..27 {
+			block[i + j] ^= Multiply(lead, g[j])
+		}
+	}
+	for i in 44..70 {
+		s.bits[i] = block[i]
+	}
+}
+
+fun Put(s: ^Symbol, x: I64, y: I64, dark: Bool) {
+	if x >= 0 && x < 29 && y >= 0 && y < 29 {
+		s.pixels[y * 29 + x] = if dark { 1i32 } else { 0i32 }
+	}
+}
+
+fun Finder(s: ^Symbol, x: I64, y: I64, small: Bool) {
+	let r = if small { 2 } else { 4 }
+	for j in 0..2 * r + 1 {
+		for i in 0..2 * r + 1 {
+			let dx = if i > r { i - r } else { r - i }
+			let dy = if j > r { j - r } else { r - j }
+			let d = if dx > dy { dx } else { dy }
+			let dark = if small { d != 1 } else { d != 2 && d != 4 }
+			Put(s, x + i - r, y + j - r, dark)
+		}
+	}
+}
+
+fun Markers(s: ^Symbol) {
+	for i in 0..841 {
+		s.pixels[i] = -1i32
+	}
+	for i in 0..29 {
+		Put(s, 6, i, i % 2 == 0)
+		Put(s, i, 6, i % 2 == 0)
+	}
+	Finder(s, 3, 3, false)
+	Finder(s, 25, 3, false)
+	Finder(s, 3, 25, false)
+	Finder(s, 22, 22, true)
+	for i in 0..15 {
+		let dark = 0x5412 >> i & 1 != 0
+		if i < 8 {
+			Put(s, 8, if i < 6 { i } else { i + 1 }, dark)
+			Put(s, 28 - i, 8, dark)
+		} else {
+			Put(s, if i == 8 { 7 } else { 14 - i }, 8, dark)
+			Put(s, 8, 14 + i, dark)
+		}
+	}
+	Put(s, 8, 21, true)
+}
+
+@Export("InviteByte")
+pub fun InviteByte(index: I32, b: I32) {
+	if invite == .None {
+		invite = .Some(box Symbol{})
+	}
+	if let .Some(s) = invite {
+		if index >= 0 && index < 42 {
+			s.data[index as I64] = b as I64 & 255
+		}
+	}
+}
+
+@Export("InviteBuild")
+pub fun InviteBuild(n: I32) -> I32 {
+	if n < 1 || n > 42 { return 0 }
+	if let .Some(s) = invite {
+		Encode(s, n as I64)
+		Markers(s)
+		var right = 28
+		var index = 0
+		var up = true
+		for right > 0 {
+			if right == 6 {
+				right -= 1
+			}
+			for row in 0..29 {
+				let y = if up { 28 - row } else { row }
+				for k in 0..2 {
+					let x = right - k
+					if s.pixels[y * 29 + x] >= 0 { continue }
+					var on = false
+					if index < 560 {
+						on = s.bits[index / 8] >> 7 - index % 8 & 1 != 0
+					}
+					Put(s, x, y, on != ((x + y) % 2 == 0))
+					index += 1
+				}
+			}
+			right -= 2
+			up = !up
+		}
+		return if index == 567 { 29i32 } else { 0i32 }
+	}
+	0
+}
+
+@Export("InviteRow")
+pub fun InviteRow(row: I32) -> I32 {
+	if row < 0 || row >= 29 { return 0 }
+	var bits = 0i32
+	if let .Some(s) = invite {
+		for x in 0..29 {
+			bits = bits | s.pixels[row as I64 * 29 + x] << x as I32
+		}
+	}
+	bits
+}

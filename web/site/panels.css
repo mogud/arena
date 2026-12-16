@@ -29,6 +29,7 @@ dialog::backdrop { background:#010718b8; backdrop-filter:blur(7px) }
 #content .ghost:hover { background:#305484cc }
 #content summary { padding:12px 0; color:#83dffa; cursor:pointer; font-size:14px }
 #content input[type=url],#content input[readonly],select { flex:1; min-width:0; border-radius:9px; background:#08112ae0; border:1px solid #abcaff47; padding:9px 11px; font-size:14px; outline-offset:0; user-select:text }
+#qr { width:185px; image-rendering:pixelated; border-radius:10px; margin:4px auto; max-width:100% }
 #sharing { display:flex; flex-direction:column; gap:9px; font-size:14px; margin-top:13px }
 #connectRemote,#sharing>div { display:flex; gap:8px }
 #sharing .ghost { padding:5px 13px; min-height:39px }
