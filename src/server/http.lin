@@ -77,9 +77,20 @@ fun ServeOne(stream: net.TcpStream, f: ^Fleet, id: I64) {
 	Http(c, "404 Not Found", "text/plain", "Not Found", head)
 }
 
-pub fun Run(port: I64, lan: Bool, open: Bool, bots: I64) -> Unit ! String {
+fun Listen(address: String, port: I64, fallback: Bool) -> net.TcpListener ! String {
+	let result = net.TcpListener.Listen(address, port)
+	if fallback {
+		if let .Err(_) = result {
+			Println("Default port unavailable. Requesting a free port.")
+			return net.TcpListener.Listen(address, 0)
+		}
+	}
+	result
+}
+
+pub fun Run(port: I64, lan: Bool, open: Bool, bots: I64, fallback: Bool) -> Unit ! String {
 	let hostName = if lan { "0.0.0.0" } else { "127.0.0.1" }
-	var listener = try net.TcpListener.Listen(hostName, port)
+	var listener = try Listen(hostName, port, fallback)
 	defer {
 		listener.Close()
 	}

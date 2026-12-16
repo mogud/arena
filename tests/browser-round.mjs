@@ -3,9 +3,12 @@ import { launch, visit, shot, pilot, healthy, delay, label } from './browser-lib
 import { Tape } from '../web/site/replay.mjs'
 import { readFileSync } from 'node:fs'
 
+import { server } from './net/harness.mjs'
+
+const local = process.argv[2] ? null : await server()
 const chrome = await launch()
 try {
-  const p = await visit(chrome, process.argv[2] || 'http://127.0.0.1:19765/')
+  const p = await visit(chrome, process.argv[2] || local.base)
   if ((await p.textContent('#playText')).includes('加入')) {
     await p.click('#mode')
     await p.click('#practice')
@@ -72,4 +75,5 @@ try {
   console.log('PASS real duration, pause, surge, result, rematch, imported full recording and seek')
 } finally {
   await chrome.close()
+  await local?.stop()
 }
