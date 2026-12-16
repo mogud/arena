@@ -10,10 +10,10 @@ fun Steer(w: ^World, ship: Ship) -> Ship {
 		let x = g.x - p.x
 		let y = g.y - p.y
 		var cost = x * x + y * y - (x * p.vx + y * p.vy) * 0.25
-		if g.kind > 1 {
+		if w.difficulty > 0 && g.kind > 1 {
 			cost *= 0.72
 		}
-		if p.target == i {
+		if ship.target == i {
 			cost *= 0.72
 		}
 		if cost < best {
@@ -27,7 +27,7 @@ fun Steer(w: ^World, ship: Ship) -> Ship {
 	let length = math.Max(1.0, math.Sqrt(dx * dx + dy * dy))
 	dx /= length
 	dy /= length
-	var boost = p.charge > 95 && length > 270.0 && (w.tick / 120 + p.id) % 3 == 0
+	var boost = w.difficulty == 2 && p.charge > 95 && length > 270.0 && (w.tick / 120 + p.id) % 3 == 0
 	for i in 0..STONES {
 		let a = w.rocks[i]
 		let x = p.x + p.vx * 0.24 - a.x
@@ -41,7 +41,21 @@ fun Steer(w: ^World, ship: Ship) -> Ship {
 			boost = false
 		}
 	}
-	let gain = 100.0 / math.Max(1.0, math.Sqrt(dx * dx + dy * dy))
+	// Lower levels fly with less thrust and allow a small aiming error.
+	// Scoring and collision rules are the same at every level.
+	let grade = (p.id % 5) as F64
+	let thrust = if w.difficulty == 0 {
+		21.0 + 1.75 * grade
+	} else if w.difficulty == 1 {
+		43.0 + 3.25 * grade
+	} else {
+		100.0
+	}
+	let wobble = if w.difficulty < 2 { math.Sin((w.tick + p.id * 53) as F64 * 0.06) * (2 - w.difficulty) as F64 * 0.13 } else { 0.0 }
+	let aim = dx
+	dx -= dy * wobble
+	dy += aim * wobble
+	let gain = thrust / math.Max(1.0, math.Sqrt(dx * dx + dy * dy))
 	p.input = Input{ x: (dx * gain) as I64; y: (dy * gain) as I64; boost: boost }
 	p
 }

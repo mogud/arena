@@ -193,7 +193,14 @@ pub fun Step(w: ^World) {
 	for i in 0..LIMIT {
 		var p = w.ships[i]
 		if p.id == 0 || p.away { continue }
-		if p.bot && (p.target < 0 || (i + w.tick) % 6 == 0) {
+		let think = if w.difficulty == 0 {
+			16
+		} else if w.difficulty == 1 {
+			10
+		} else {
+			6
+		}
+		if p.bot && (p.target < 0 || (i + w.tick) % think == 0) {
 			p = Steer(w, p)
 		}
 		w.ships[i] = Bump(w, Fly(p))

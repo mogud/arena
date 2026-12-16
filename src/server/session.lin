@@ -26,6 +26,11 @@ fun Session(conn: net.TcpStream, f: ^Fleet, id: I64, tail: String) -> Unit ! Str
 	var reader = ws.Reader{ rest: tail }
 	let hello = try reader.Next(conn)
 	if hello.kind != 1 { return .Err("protocol") }
+	if hello.data == "status" {
+		_ = ws.Write(conn, ws.Frame(1, State(f)))
+		_ = ws.Write(conn, ws.Frame(8, ""))
+		return .Ok(.())
+	}
 	let parts = hello.data.Split("|")
 	if parts.Len() < 3 { return .Err("protocol") }
 	let room = I64.Parse(parts[1]) ?? -1

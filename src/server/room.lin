@@ -112,6 +112,8 @@ fun Status(r: ^Room) -> String {
 	s.AppendI64(r.bots)
 	s.Append(",\"desired\":")
 	s.AppendI64(r.desired)
+	s.Append(",\"level\":")
+	s.AppendI64(r.w.difficulty)
 	s.Append(",\"round\":")
 	s.AppendI64(r.w.round)
 	s.Append(",\"tick\":")
@@ -222,12 +224,13 @@ fun Handle(r: ^Room, cmd: Command) -> Reply {
 	Reply{}
 }
 
-internal fun RoomLoop(inbox: Channel[Command], pulse: Channel[I64], seed: I64, bots: I64) {
+internal fun RoomLoop(inbox: Channel[Command], pulse: Channel[I64], seed: I64, bots: I64, level: I64) {
 	let raw = unsafe alloc.Alloc[U8](game.SIZE)
 	defer {
 		unsafe alloc.Free(raw)
 	}
 	let room = box Room{ w: game.New(seed); buffer: raw; desired: bots }
+	room.w.difficulty = level
 	Roster(room)
 	var last = time.NowNanos()
 	for {

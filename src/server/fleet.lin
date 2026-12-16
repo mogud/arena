@@ -57,9 +57,10 @@ internal fun Start(port: I64, lan: Bool, key: String, bots: I64) -> ^Fleet {
 		let q = Channel[Command].New(256)
 		let pulse = Channel[I64].New(1)
 		let seed = t / 1000 + i * 991
+		let level = if i < 3 { i } else { 1 }
 		f.rooms[i] = q
 		f.pulses[i] = pulse
-		_ = spawn { RoomLoop(q, pulse, seed, bots) }
+		_ = spawn { RoomLoop(q, pulse, seed, bots, level) }
 	}
 	_ = spawn { Pulse(f) }
 	f

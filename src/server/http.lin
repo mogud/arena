@@ -64,7 +64,10 @@ fun ServeOne(stream: net.TcpStream, f: ^Fleet, id: I64) {
 		let file = if path == "/" { "index.html" } else { path.Slice(1, path.Len()) }
 		let mime = Mime(file)
 		if mime != "" {
-			let asset = web.Asset(file)
+			var asset = web.Asset(file)
+			if file == "index.html" {
+				asset = asset.Replace("data-host=\"pages\"", "data-host=\"native\"")
+			}
 			if asset != "" {
 				Http(c, "200 OK", mime, asset, head)
 				return

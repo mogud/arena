@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 603 209" fill-rule="evenodd">
+  <title>Lin Arena</title>
+  <defs>
+    <linearGradient id="white" x2="0" y2="1">
+      <stop stop-color="#fff"/><stop offset=".55" stop-color="#fafdff"/><stop offset="1" stop-color="#cde8ff"/>
+    </linearGradient>
+    <linearGradient id="teal" x2="0" y2="1">
+      <stop stop-color="#a5ffff"/><stop offset="1" stop-color="#30dafa"/>
+    </linearGradient>
+    <linearGradient id="depth" x2="0" y2="1">
+      <stop stop-color="#42ecff"/><stop offset="1" stop-color="#2452ad"/>
+    </linearGradient>
+    <path id="arena" d="M6 115 42 3H101L128 115H90L86 94H52L46 115ZM60 66H80L73 28H71ZM133 115V3H221L238 20V64L219 82 244 115H199L178 84H169V115ZM169 54H196L202 48V35L197 30H169ZM249 115V3H351L346 32H285V45H339L335 71H285V85H351L346 115ZM360 115V3H399L434 59V3H468V115H430L395 61V115ZM474 115 507 3H566L596 115H556L551 94H518L512 115ZM525 66H545L537 28H535Z"/>
+    <path id="lin" d="M0 0H22V38H60L57 54H0ZM67 0H88V54H67ZM98 0H121L144 29V0H164V54H142L118 26V54H98Z"/>
+  </defs>
+  <g transform="translate(224 3) skewX(-13)">
+    <use xlink:href="#lin" fill="#1870b7" y="4"/>
+    <use xlink:href="#lin" fill="url(#teal)"/>
+    <g fill="url(#teal)">
+      <path d="M-154 18 -11 12V23ZM-105 38 -11 32V43ZM176 12 318 18 176 23ZM176 32 272 38 176 43Z"/>
+      <path d="M-164 8 -160 15 -153 18 -160 21 -164 29 -167 21 -175 18 -167 15ZM328 8 332 15 339 18 332 21 328 29 325 21 317 18 325 15Z"/>
+    </g>
+  </g>
+  <g transform="translate(29 72) skewX(-13) scale(.96 1)" stroke-linejoin="round">
+    <use xlink:href="#arena" fill="#081d39" stroke="#05112e" stroke-width="7" y="9"/>
+    <use xlink:href="#arena" fill="url(#depth)" y="7"/>
+    <use xlink:href="#arena" fill="url(#white)"/>
+  </g>
+  <path d="M528 51Q531 73 550 75Q530 77 528 101Q526 78 505 75Q526 72 528 51" fill="white"/>
+</svg>

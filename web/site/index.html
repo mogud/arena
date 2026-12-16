@@ -1,2 +1,90 @@
-<!doctype html><meta charset="utf-8"><title>Lin Arena</title>
-<main>Lin Arena</main>
+<!doctype html>
+<html lang="zh-CN" data-host="pages">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#070e23">
+  <meta name="description" content="驾驶飞船，收集星晶，在 90 秒内争夺榜首。用 Lin 编写的多人太空竞技游戏，支持本地练习、实时联机、观战和回放。">
+  <title>Lin Arena · 星环竞技场</title>
+  <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./match.css">
+  <link rel="stylesheet" href="./panels.css">
+  <link rel="preload" href="./build/engine.wasm" as="fetch" type="application/wasm" crossorigin>
+</head>
+<body>
+  <canvas id="space" aria-label="太空竞技场"></canvas>
+  <div id="splash"><img src="./icon.svg" width="62" alt=""><span id="loading">正在启动引擎</span><noscript>请启用 JavaScript 后运行游戏。</noscript></div>
+  <main id="lobby" hidden>
+    <header class="top">
+      <div class="brand"><img width="35" height="35" src="./icon.svg" alt="">星环竞技场</div>
+      <div class="toolbar">
+        <button class="round" id="sound" title="关闭音效" aria-label="关闭音效"><span data-icon="sound"></span></button>
+        <button class="round" id="guide" title="玩法说明" aria-label="玩法说明"><span data-icon="help"></span></button>
+        <button class="round" id="settings" title="游戏设置" aria-label="游戏设置"><span data-icon="tune"></span></button>
+      </div>
+    </header>
+    <section class="launch" aria-label="准备起飞">
+      <h1><img src="./wordmark.svg" alt="Lin Arena"></h1>
+      <p class="tagline">收集星晶 <b>✦</b> 躲避陨石 <b>✦</b> 争夺榜首</p>
+      <div class="pilot">
+        <span data-icon="user" data-size="21"></span>
+        <input id="name" type="text" autocomplete="off" spellcheck="false" aria-label="飞行员昵称" placeholder="飞行员昵称" maxlength="14">
+        <button id="dice" title="随机昵称" aria-label="随机昵称"><span data-icon="dice"></span></button>
+      </div>
+      <div class="actions">
+        <button id="play" class="primary"><span data-icon="play" data-size="22"></span><span id="playText">开始游戏</span></button>
+        <button id="watch" class="secondary"><span data-icon="eye" data-size="22"></span>观战</button>
+      </div>
+      <button id="mode" class="status"><i class="dot"></i><span id="modeText">本地练习</span><span data-icon="chevron" data-size="16"></span></button>
+    </section>
+    <div id="paints" role="group" aria-label="飞船涂装"></div>
+    <footer class="bottom">
+      <nav>
+        <button id="multiplayer"><span data-icon="users" data-size="22"></span><span id="joinText">联机大厅</span></button>
+        <button id="recordings"><span data-icon="replay" data-size="21"></span>对局回放</button>
+        <button id="telemetry"><span data-icon="chart" data-size="22"></span>运行监控</button>
+      </nav>
+      <a id="source" href="https://github.com/mogud/arena" target="_blank" rel="noopener noreferrer" aria-label="查看 GitHub 源码"><span data-icon="code" data-size="17"></span> LIN 0.10.0 <b>/</b> WASM</a>
+    </footer>
+  </main>
+  <main id="match" hidden>
+    <div id="scorebar">
+      <div id="pilotBadge"></div>
+      <div><span id="myName"></span><strong id="points">0</strong></div>
+      <span id="place"></span>
+    </div>
+    <div id="clock"><span id="timeLeft">01:30</span><small id="phase"></small></div>
+    <div id="instruments">
+      <button class="round" id="net" aria-label="实时监控"></button>
+      <button class="round" id="menu" aria-label="游戏菜单"><span data-icon="pause"></span></button>
+    </div>
+    <button id="board" aria-label="查看全部排名"></button>
+    <canvas id="map" width="344" height="344" aria-label="雷达"></canvas>
+    <div id="combo" hidden></div>
+    <div id="charge"><span data-icon="bolt" data-size="18"></span><div><b></b></div><small>100%</small></div>
+    <div id="tips"></div>
+    <div id="stick"><b></b></div>
+    <button id="boost" aria-label="加速"><span data-icon="dash" data-size="34"></span><span>加速</span></button>
+    <div id="watchbar">
+      <button id="prev" aria-label="上一艘"><span data-icon="back"></span></button>
+      <button id="follow"></button>
+      <button id="next" aria-label="下一艘"><span data-icon="arrow"></span></button>
+    </div>
+    <div id="transport">
+      <button id="toggleReplay" aria-label="暂停回放"><span data-icon="pause"></span></button>
+      <input id="seek" aria-label="回放进度" type="range" min="0" max="1" step="0.01">
+      <span id="position"></span>
+      <button id="speed">1×</button>
+    </div>
+    <div id="reconnect" hidden></div>
+  </main>
+  <dialog id="modal" aria-labelledby="dialogTitle">
+    <div id="dialogTop"><h2 id="dialogTitle"></h2><button id="close" class="round" aria-label="关闭"><span data-icon="close"></span></button></div>
+    <div id="content"></div>
+  </dialog>
+  <div id="notice" role="status" aria-live="polite" hidden></div>
+  <input type="file" id="openFile" accept=".arena" hidden>
+  <script type="module" src="./main.mjs"></script>
+</body>
+</html>

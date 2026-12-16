@@ -60,6 +60,15 @@ pub fun Start(seed: I32, bots: I32, color: I32, pilot: I32) -> I32 {
 	-1
 }
 
+@Export("Difficulty")
+pub fun Difficulty(level: I32) {
+	if let .Some(c) = active {
+		if level >= 0 && level <= 2 {
+			c.w.difficulty = level as I64
+		}
+	}
+}
+
 @Export("Bots")
 pub fun Bots(count: I32) -> I32 {
 	if let .Some(c) = active {

@@ -70,3 +70,17 @@ test: build test-core
 
 load clients="32" seconds="15": build
     node tests/net/load.mjs {{clients}} {{seconds}}
+
+verify: check test
+
+# 浏览器测试专用，发布物无 Node 依赖
+qa:
+    npm install --prefix .lin/qa --ignore-scripts --no-audit --no-fund playwright-core@1.66.0
+
+browser: build
+    node tests/browser-local.mjs
+    node tests/browser-net.mjs
+
+[windows]
+package: verify
+    powershell.exe -NoProfile -File scripts/package.ps1

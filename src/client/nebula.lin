@@ -1,0 +1,86 @@
+//! One-time texture synthesis for the sky. The renderer samples this
+//! across desktop and phone sizes; steady-state animation allocates no pixels.
+@file:Unsafe
+
+import std.alloc
+import core.math
+
+const W: I64 = 896
+const H: I64 = 560
+unsafe var sky: ?*U8 = .None
+
+fun Fade(t: F64) -> F64 {
+	t * t * (3.0 - 2.0 * t)
+}
+
+fun Value(grid: *F64, x: F64, y: F64) -> F64 {
+	let i = math.Floor(x) as I64
+	let j = math.Floor(y) as I64
+	let u = Fade(x - i as F64)
+	let v = Fade(y - j as F64)
+	let a = i & 255
+	let b = i + 1 & 255
+	let c = (j & 255) * 256
+	let d = (j + 1 & 255) * 256
+	return math.Lerp(math.Lerp(grid[c + a], grid[c + b], u), math.Lerp(grid[d + a], grid[d + b], u), v)
+}
+
+fun Fractal(grid: *F64, u: F64, v: F64) -> F64 {
+	var x = u
+	var y = v
+	var z = 0.0
+	var k = 0.52
+	for i in 0..7 {
+		z += k * Value(grid, x, y)
+		let t = x * 1.59 + y * 1.26
+		y = x * -1.26 + y * 1.59
+		x = t
+		k *= 0.49
+	}
+	z
+}
+
+fun Byte(x: F64) -> U8 {
+	math.Clamp(x, 0.0, 255.0) as U8
+}
+
+@Export("Sky")
+pub fun Sky() -> I32 {
+	if let .Some(old) = sky {
+		return old as I32
+	}
+	let grid = alloc.Alloc[F64](65536)
+	defer {
+		alloc.Free(grid)
+	}
+	var seed = 174233
+	for i in 0..65536 {
+		seed = seed * 48271 % 2147483647
+		grid[i] = (seed % 65536) as F64 / 65535.0
+	}
+	let image = alloc.Alloc[U8](W * H * 4)
+	for j in 0..H {
+		let y = j as F64 / H as F64
+		for i in 0..W {
+			let x = i as F64 / W as F64
+			let a = x * 6.3
+			let b = (y + x * 0.51) * 5.0
+			let warp = Fractal(grid, a + 32.0, b * 1.92)
+			let f = Fractal(grid, a + warp * 1.8, b * 1.72 + warp * 1.6)
+			let lane = (y - 1.11 + x * 0.81 + (warp - 0.5) * 0.47) * 3.6
+			let arm = 1.0 / (1.0 + lane * lane)
+			let detail = math.Max(0.0, (f - 0.29) * 3.0)
+			let glow = arm * detail * detail
+			let ice = Fade(math.Clamp(1.0 - x * 1.45 + y * 0.8, 0.0, 1.0))
+			let rim = arm * math.Max(0.0, (warp - 0.46) * 3.0)
+			let haze = (0.4 + f) * (0.5 + x * 0.5)
+			let p = (j * W + i) * 4
+			image[p] = Byte(3.0 + haze * 13.0 + glow * (52.0 - ice * 50.0) + 30.0 * rim)
+			image[p + 1] = Byte(8.0 + haze * 16.0 + glow * (16.0 + ice * 26.0) + 18.0 * rim)
+			image[p + 2] = Byte(24.0 + haze * 38.0 + glow * (62.0 - ice * 7.0) + 69.0 * rim)
+			image[p + 3] = 255 as U8
+		}
+	}
+	sky = .Some(image)
+	image as I32
+}

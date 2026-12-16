@@ -1,13 +1,30 @@
+import { readFileSync, readdirSync } from 'node:fs'
 import { assert, delay, server, join, connection, admin } from './harness.mjs'
 
 const s = await server()
 try {
   const home = await fetch(s.base)
   assert.equal(home.status, 200)
-  assert.match(await home.text(), /Lin Arena/)
+  const html=await home.text()
+  assert.match(html,/Lin Arena/)
+  assert.match(html,/data-host="native"/)
+  const files=readdirSync('web/site',{recursive:true,withFileTypes:true}).filter(f=>f.isFile()&&f.name!=='index.html')
+  for (const file of files) {
+    const path=file.name==='engine.wasm'||file.name==='controls.mjs'?'build/'+file.name:file.name
+    const res=await fetch(s.base+path)
+    assert.equal(res.status,200,path)
+    const bytes=Buffer.from(await res.arrayBuffer())
+    assert.equal(bytes.length,+res.headers.get('content-length'),path)
+    assert.ok(bytes.equals(readFileSync('web/site/'+path)),path)
+  }
+  console.log('PASS',files.length,'embedded assets match the Pages directory')
   assert.equal((await fetch(s.base + 'src/main.lin')).status, 404)
   const before = await s.state()
   assert.equal(before.rooms.length, 4)
+  assert.deepEqual(before.rooms.map(r=>r.level),[0,1,2,1])
+  const query=await connection(s.url,'status')
+  assert.equal(JSON.parse(await query.next()).rooms.length,4)
+  await query.next()
   assert.ok(!before.lan && !JSON.stringify(before).includes(s.key))
   const a = await join(s, 0, '青鸟')
   const b = await join(s, 0, 'Vega')
