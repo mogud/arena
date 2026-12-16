@@ -1,0 +1,108 @@
+//! Only the 24 ASCII bytes of a validated WebSocket nonce plus the 36-byte
+//! GUID enter this two-block SHA-1 computation (RFC 6455 §4.2.2).
+import std.encoding
+import std.http
+import std.strings
+
+fun Rot(x: I64, n: I64) -> I64 {
+	(x << n | x >> 32 - n) & 0xffffffff
+}
+
+pub fun AcceptKey(key: String) -> String {
+	if key.Len() != 24 { return "" }
+	let msg = key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+	var words = Array[I64, 80].Zero()
+	var h = Array[I64, 5].Zero()
+	h[0] = 0x67452301
+	h[1] = 0xefcdab89
+	h[2] = 0x98badcfe
+	h[3] = 0x10325476
+	h[4] = 0xc3d2e1f0
+	for block in 0..2 {
+		for i in 0..16 {
+			words[i] = 0
+		}
+		if block == 0 {
+			for i in 0..60 {
+				words[i / 4] = words[i / 4] << 8 | msg.ByteAt(i) as I64
+			}
+			words[15] = 0x80000000
+		} else {
+			words[15] = 480
+		}
+		for i in 16..80 {
+			words[i] = Rot(words[i - 3] ^ words[i - 8] ^ words[i - 14] ^ words[i - 16], 1)
+		}
+		var a = h[0]
+		var b = h[1]
+		var c = h[2]
+		var d = h[3]
+		var e = h[4]
+		for i in 0..80 {
+			var f = b ^ c ^ d
+			var k = 0xca62c1d6
+			if i < 20 {
+				f = b & c | (b ^ 0xffffffff) & d
+				k = 0x5a827999
+			} else if i < 40 {
+				k = 0x6ed9eba1
+			} else if i < 60 {
+				f = b & c | b & d | c & d
+				k = 0x8f1bbcdc
+			}
+			let next = Rot(a, 5) + f + e + k + words[i] & 0xffffffff
+			e = d
+			d = c
+			c = Rot(b, 30)
+			b = a
+			a = next
+		}
+		h[0] = h[0] + a & 0xffffffff
+		h[1] = h[1] + b & 0xffffffff
+		h[2] = h[2] + c & 0xffffffff
+		h[3] = h[3] + d & 0xffffffff
+		h[4] = h[4] + e & 0xffffffff
+	}
+	let out = StringBuilder.New()
+	for i in 0..5 {
+		for j in 0..4 {
+			out.AppendByte((h[i] >> 24 - j * 8 & 255) as U8)
+		}
+	}
+	encoding.Base64Encode(out.Build())
+}
+
+fun Header(req: http.Request, name: String) -> String {
+	for k in req.headers.Keys() {
+		if k.ToLower() == name { return req.headers.Get(k) ?? "" }
+	}
+	""
+}
+
+pub fun Upgrade(req: http.Request) -> String {
+	let host = Header(req, "host").ToLower()
+	let origin = Header(req, "origin").ToLower()
+	if host == "" || origin != "" && origin != "http://" + host && origin != "https://" + host && origin != "https://mogud.github.io" {
+		return ""
+	}
+	if req.method != "GET" || Header(req, "upgrade").ToLower() != "websocket" || Header(req, "sec-websocket-version") != "13" {
+		return ""
+	}
+	var ok = false
+	for token in Header(req, "connection").ToLower().Split(",") {
+		if token.Trim() == "upgrade" {
+			ok = true
+		}
+	}
+	let key = Header(req, "sec-websocket-key")
+	if !ok || key.Len() != 24 { return "" }
+	match encoding.Base64Decode(key) {
+		.Ok(raw) => {
+			if raw.Len() != 16 || encoding.Base64Encode(raw) != key { return "" }
+		}
+		.Err(_) => {
+			return ""
+		}
+	}
+	"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " + AcceptKey(key) + "\r\n\r\n"
+}

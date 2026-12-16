@@ -1,0 +1,91 @@
+//! Use the runtime's own live-object gauge. Do not infer pauses or
+//! collection counts from changes in the gauge.
+@file:Unsafe
+
+import std.strings
+import std.ffi
+import std.time
+import src.host
+
+@Extern("lin_gc_live_objects")
+fun Live() -> I64
+
+@Extern("lin_sched_dump_tasks")
+fun Dump(buffer: *U8, length: I64) -> I64
+
+fun Tasks() -> I64 {
+	var lines = Array[U8, 16384].Zero()
+	let used = Dump(lines.AsPtr(), 16384)
+	var n = 0
+	for i in 0..used {
+		if lines[i] == b'\n' {
+			n += 1
+		}
+	}
+	n
+}
+
+pub fun Overview(started: I64, connections: I64) -> String {
+	let s = StringBuilder.New()
+	s.Append("{\"protocol\":1,\"up\":")
+	s.AppendI64(time.ElapsedNanos(started) / 1000000000)
+	s.Append(",\"clients\":")
+	s.AppendI64(connections)
+	s.Append(",\"tasks\":")
+	s.AppendI64(Tasks())
+	s.Append(",\"objects\":")
+	s.AppendI64(Live())
+	s.Append(",\"rss\":")
+	s.AppendI64(host.WorkingSet())
+	s.Build()
+}
+
+pub struct Metrics {
+	started: I64 = 0
+	sum: I64 = 0
+	peak: I64 = 0
+	steps: I64 = 0
+	polls: I64 = 0
+	traffic: I64 = 0
+	meanUs: I64 = 0
+	peakUs: I64 = 0
+	hz: I64 = 0
+	qps: I64 = 0
+	bps: I64 = 0
+}
+
+def Metrics {
+	pub fun Sample(var self, dt: I64, now: I64) {
+		if self.started == 0 {
+			self.started = now
+		}
+		self.steps += 1
+		self.sum += dt
+		if dt > self.peak {
+			self.peak = dt
+		}
+		let elapsed = now - self.started
+		if elapsed >= 1000000000 {
+			self.hz = (self.steps * 1000000000 + elapsed / 2) / elapsed
+			self.meanUs = self.sum / self.steps / 1000
+			self.peakUs = self.peak / 1000
+			self.qps = self.polls * 1000000000 / elapsed
+			self.bps = self.traffic * 1000000000 / elapsed
+			self.started = now
+			self.sum = 0
+			self.peak = 0
+			self.steps = 0
+			self.polls = 0
+			self.traffic = 0
+		}
+	}
+
+	pub fun Snapshot(var self, size: I64) {
+		self.polls += 1
+		self.traffic += size
+	}
+
+	pub fun Format(self) -> String {
+		",\"hz\":" + self.hz.ToString() + ",\"meanUs\":" + self.meanUs.ToString() + ",\"peakUs\":" + self.peakUs.ToString() + ",\"qps\":" + self.qps.ToString() + ",\"bps\":" + self.bps.ToString()
+	}
+}

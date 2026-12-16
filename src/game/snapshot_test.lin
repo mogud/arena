@@ -1,0 +1,34 @@
+@file:Unsafe
+
+import std.testing
+import std.alloc
+
+@Test
+fun TestSnapshot(t: ^testing.Test) {
+	let a = New(91)
+	let b = New(80)
+	_ = Bots(a, 7)
+	for i in 0..119 {
+		Step(a)
+	}
+	a.ships[0].points = 77777
+	a.ships[0].input.seq = 65535
+	let first = alloc.Alloc[U8](SIZE)
+	let second = alloc.Alloc[U8](SIZE)
+	defer {
+		alloc.Free(first)
+		alloc.Free(second)
+	}
+	Pack(a, first)
+	t.Assert(Valid(first))
+	Unpack(b, first)
+	t.Equal(b.ships[0].points, 77777)
+	t.Equal(b.ships[0].input.seq, 65535)
+	t.Equal(b.tick, a.tick)
+	Pack(b, second)
+	for i in 0..SIZE {
+		t.Equal(first[i], second[i])
+	}
+	first[HEADER + 1] = 255 as U8
+	t.Assert(!Valid(first))
+}

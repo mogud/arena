@@ -1,0 +1,17 @@
+import std.testing
+import std.http
+
+@Test
+fun TestHandshake(t: ^testing.Test) {
+	let sample = "dGhlIHNhbXBsZSBub25jZQ=="
+	t.Equal(AcceptKey(sample), "s3pPLMBiTxaQ9kYGzzhZRbK+xOo=")
+	let raw = "GET /socket HTTP/1.1\r\nHost: localhost:3000\r\nUpgrade: WebSocket\r\nconnection: keep-alive, Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: " + sample + "\r\n"
+	if let .Ok(req) = http.ParseRequest(raw + "\r\n") {
+		t.Assert(Upgrade(req).Contains(AcceptKey(sample)))
+	} else {
+		t.Assert(false)
+	}
+	if let .Ok(req) = http.ParseRequest(raw + "Origin: http://another.host\r\n\r\n") {
+		t.Equal(Upgrade(req), "")
+	}
+}

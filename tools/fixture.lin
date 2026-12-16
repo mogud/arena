@@ -1,0 +1,40 @@
+//! Record the native engine for one full match, rest and the next start.
+@file:Unsafe
+
+import src.game
+import std.alloc
+import std.ffi
+import std.fs
+
+pub fun Main() -> I64 {
+	let w = game.New(54321)
+	_ = game.Join(w, 1, false)
+	_ = game.Bots(w, 8)
+	let buffer = alloc.Alloc[U8](game.SIZE)
+	defer {
+		alloc.Free(buffer)
+	}
+	var file = match fs.File.Open(".lin/tmp/native.frames", "wb") {
+		.Ok(f) => f
+		.Err(_) => {
+			return 1
+		}
+	}
+	defer {
+		file.Close()
+	}
+	for i in 0..3010 {
+		game.SetInput(w, 0, game.Input{
+			x: i / 35 * 31 % 201 - 100
+			y: i / 27 * 71 % 201 - 100
+			boost: i % 69 < 30
+			seq: i + 1
+		})
+		game.Step(w)
+		game.Pack(w, buffer)
+		if let .Err(_) = file.WriteString(ffi.StringFromBytes(buffer, game.SIZE)) {
+			return 2
+		}
+	}
+	0
+}

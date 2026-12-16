@@ -1,0 +1,125 @@
+import std.net
+import std.time
+import std.strings
+import src.game
+import src.protocol as ws
+import src.host
+
+fun ValidName(name: String) -> Bool {
+	if name.Len() < 1 || name.Len() > 32 || name.Trim() == "" { return false }
+	for i in 0..name.Len() {
+		let b = name.ByteAt(i)
+		if b < 32 as U8 || b == 127 as U8 || b == b'|' { return false }
+	}
+	true
+}
+
+fun SendReply(conn: net.TcpStream, answer: Reply) -> Bool {
+	if answer.text != "" && !ws.Write(conn, ws.Frame(1, answer.text)) {
+		return false
+	}
+	if answer.names != "" && !ws.Write(conn, answer.names) { return false }
+	answer.frame == "" || ws.Write(conn, answer.frame)
+}
+
+fun Session(conn: net.TcpStream, f: ^Fleet, id: I64, tail: String) -> Unit ! String {
+	var reader = ws.Reader{ rest: tail }
+	let hello = try reader.Next(conn)
+	if hello.kind != 1 { return .Err("protocol") }
+	let parts = hello.data.Split("|")
+	if parts.Len() < 3 { return .Err("protocol") }
+	let room = I64.Parse(parts[1]) ?? -1
+	if room < 0 || room >= ROOMS { return .Err("policy") }
+	let queue = f.rooms[room]
+	let out = Channel[Reply].New(1)
+	if parts[0] == "admin" {
+		if parts.Len() != 5 || f.key == "" || parts[2] != f.key {
+			return .Err("policy")
+		}
+		let n = I64.Parse(parts[4]) ?? -1
+		if parts[3] != "bots" && parts[3] != "reset" || n < 0 || n > game.LIMIT {
+			return .Err("policy")
+		}
+		let value = Ask(queue, Command{ kind: parts[3]; value: n; out: out })
+		_ = SendReply(conn, value)
+		_ = ws.Write(conn, ws.Frame(8, ""))
+		return .Ok(.())
+	}
+	if parts.Len() != 5 || parts[0] != "join" && parts[0] != "watch" {
+		return .Err("protocol")
+	}
+	if !ValidName(parts[4]) || parts[3] != "" && parts[3].Len() != 32 {
+		return .Err("policy")
+	}
+	let fresh = host.Token()
+	if fresh == "" { return .Err("policy") }
+	let paint = I64.Parse(parts[2]) ?? 0
+	let welcome = Ask(queue, Command{
+		kind: parts[0]
+		value: paint
+		peer: id
+		token: parts[3]
+		fresh: fresh
+		name: parts[4]
+		out: out
+	})
+	let slot = welcome.slot
+	if slot < -1 {
+		_ = SendReply(conn, welcome)
+		return .Err("policy")
+	}
+	_ = (*f.clients).FetchAdd(1)
+	let quitting = box false
+	defer {
+		_ = Ask(queue, Command{
+			kind: if *quitting { "leave" } else { "lost" }
+			peer: id
+			slot: slot
+			out: out
+		})
+		_ = (*f.clients).FetchSub(1)
+	}
+	if !SendReply(conn, welcome) { return .Err("closed") }
+	var revision = welcome.revision
+	var start = time.NowNanos()
+	var requests = 0
+	for {
+		let p = try reader.Next(conn)
+		if p.kind == 1 && p.data == "leave" {
+			*quitting = true
+			_ = ws.Write(conn, ws.Frame(8, ""))
+			return .Ok(.())
+		}
+		if p.kind != 2 || p.data.Len() != 5 { return .Err("protocol") }
+		if time.ElapsedNanos(start) >= 1000000000 {
+			requests = 0
+			start = time.NowNanos()
+		}
+		requests += 1
+		if requests > 60 { return .Err("policy") }
+		let input = game.Input{
+			seq: p.data.ByteAt(0) as I64 + p.data.ByteAt(1) as I64 * 256
+			x: p.data.ByteAt(2) as I64 - 100
+			y: p.data.ByteAt(3) as I64 - 100
+			boost: p.data.ByteAt(4) == 1 as U8
+		}
+		let result = Ask(queue, Command{
+			kind: "poll"
+			peer: id
+			slot: slot
+			out: out
+			revision: revision
+			input: input
+		})
+		if !SendReply(conn, result) { return .Err("closed") }
+		if result.slot == -2 { return .Err("policy") }
+		revision = result.revision
+	}
+	.Ok(.())
+}
+
+internal fun Socket(conn: net.TcpStream, f: ^Fleet, id: I64, tail: String) {
+	if let .Err(reason) = Session(conn, f, id, tail) {
+		ws.End(conn, reason)
+	}
+}

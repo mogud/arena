@@ -1,0 +1,146 @@
+//! Arena snapshot v1, little endian, also the replay record. Fixed length
+//! bounds reads on all targets. Neither pointers nor ABI padding go on wire.
+@file:Unsafe
+
+import core.math
+
+pub const HEADER: I64 = 16
+pub const STRIDE: I64 = 26
+pub const ROCKS_AT: I64 = 432
+pub const GEMS_AT: I64 = 528
+pub const SIZE: I64 = 1008
+
+fun Put(b: *U8, i: I64, x: I64) {
+	b[i] = (x & 255) as U8
+	b[i + 1] = (x >> 8 & 255) as U8
+}
+
+fun Get(b: *U8, i: I64) -> I64 {
+	b[i] as I64 + b[i + 1] as I64 * 256
+}
+
+fun Encode(n: F64) -> I64 {
+	math.ClampI64((n * 8.0 + 32768.5) as I64, 0, 65535)
+}
+
+fun Decode(n: I64) -> F64 {
+	(n - 32768) as F64 / 8.0
+}
+
+pub unsafe fun Pack(w: ^World, b: *U8) {
+	b[0] = b'L'
+	b[1] = b'A'
+	b[2] = 1 as U8
+	b[3] = Surge(w.tick) as U8
+	Put(b, 4, w.round)
+	Put(b, 6, w.tick)
+	Put(b, 8, DURATION)
+	Put(b, 10, REST)
+	Put(b, 12, RADIUS as I64)
+	Put(b, 14, RATE)
+	for i in 0..LIMIT {
+		let p = w.ships[i]
+		let off = HEADER + i * STRIDE
+		b[off] = (p.bot as I64 + 2 * p.away as I64 + 4 * p.fast as I64 + 8 * p.locked as I64) as U8
+		b[off + 1] = p.color as U8
+		Put(b, off + 2, p.id)
+		Put(b, off + 4, Encode(p.x))
+		Put(b, off + 6, Encode(p.y))
+		Put(b, off + 8, Encode(p.vx))
+		Put(b, off + 10, Encode(p.vy))
+		Put(b, off + 12, p.points)
+		Put(b, off + 14, p.input.seq)
+		b[off + 16] = p.charge as U8
+		b[off + 17] = p.combo as U8
+		b[off + 18] = p.chain as U8
+		b[off + 19] = p.stun as U8
+		b[off + 20] = p.shield as U8
+		b[off + 21] = p.best as U8
+		Put(b, off + 22, p.gems)
+		Put(b, off + 24, p.points >> 16)
+	}
+	for i in 0..STONES {
+		let a = w.rocks[i]
+		let off = ROCKS_AT + i * 6
+		Put(b, off, Encode(a.x))
+		Put(b, off + 2, Encode(a.y))
+		Put(b, off + 4, a.r as I64)
+	}
+	for i in 0..GEMS {
+		let g = w.gems[i]
+		let off = GEMS_AT + i * 5
+		Put(b, off, Encode(g.x))
+		Put(b, off + 2, Encode(g.y))
+		b[off + 4] = g.kind as U8
+	}
+}
+
+pub unsafe fun Valid(b: *U8) -> Bool {
+	if b[0] != b'L' || b[1] != b'A' || b[2] != 1 as U8 || Get(b, 6) >= DURATION + REST {
+		return false
+	}
+	if Get(b, 8) != DURATION || Get(b, 10) != REST || Get(b, 12) != RADIUS as I64 || Get(b, 14) != RATE {
+		return false
+	}
+	for i in 0..LIMIT {
+		let off = HEADER + i * STRIDE
+		if b[off] >= 16 as U8 || b[off + 1] >= 6 as U8 || b[off + 16] > 180 as U8 || b[off + 17] > 9 as U8 {
+			return false
+		}
+	}
+	for i in 0..STONES {
+		let r = Get(b, ROCKS_AT + i * 6 + 4)
+		if r < 1 || r > 128 { return false }
+	}
+	for i in 0..GEMS {
+		let k = b[GEMS_AT + i * 5 + 4]
+		if k < 1 as U8 || k > 3 as U8 { return false }
+	}
+	true
+}
+
+pub unsafe fun Unpack(w: ^World, b: *U8) {
+	w.round = Get(b, 4)
+	w.tick = Get(b, 6)
+	for i in 0..LIMIT {
+		let off = HEADER + i * STRIDE
+		let flags = b[off] as I64
+		w.ships[i] = Ship{
+			id: Get(b, off + 2)
+			bot: flags & 1 != 0
+			away: flags & 2 != 0
+			fast: flags & 4 != 0
+			locked: flags & 8 != 0
+			color: b[off + 1] as I64
+			x: Decode(Get(b, off + 4))
+			y: Decode(Get(b, off + 6))
+			vx: Decode(Get(b, off + 8))
+			vy: Decode(Get(b, off + 10))
+			points: Get(b, off + 12) + 65536 * Get(b, off + 24)
+			input: Input{ seq: Get(b, off + 14) }
+			charge: b[off + 16] as I64
+			combo: b[off + 17] as I64
+			chain: b[off + 18] as I64
+			stun: b[off + 19] as I64
+			shield: b[off + 20] as I64
+			best: b[off + 21] as I64
+			gems: Get(b, off + 22)
+		}
+	}
+	for i in 0..STONES {
+		let off = ROCKS_AT + i * 6
+		w.rocks[i] = Rock{
+			x: Decode(Get(b, off))
+			y: Decode(Get(b, off + 2))
+			r: Get(b, off + 4) as F64
+		}
+	}
+	for i in 0..GEMS {
+		let off = GEMS_AT + i * 5
+		w.gems[i] = Gem{
+			x: Decode(Get(b, off))
+			y: Decode(Get(b, off + 2))
+			kind: b[off + 4] as I64
+		}
+	}
+}

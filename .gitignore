@@ -1,0 +1,7 @@
+.lin/
+web/site/build/
+dist/
+*.exe
+*.out
+node_modules/
+.DS_Store

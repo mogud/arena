@@ -1,0 +1,249 @@
+//! Shared between the native room and the browser. No wall clock, sockets,
+//! names, or graphics enter the simulation. Time is counted in 30 Hz ticks.
+import core.math
+
+pub const RATE: I64 = 30
+pub const LIMIT: I64 = 16
+pub const STONES: I64 = 16
+pub const GEMS: I64 = 96
+pub const RADIUS: F64 = 1320.0
+pub const DURATION: I64 = 2700
+pub const REST: I64 = 300
+
+pub struct Input {
+	pub x: I64 = 0
+	pub y: I64 = 0
+	pub boost: Bool = false
+	pub seq: I64 = 0
+}
+
+pub struct Ship {
+	pub id: I64 = 0
+	pub color: I64 = 0
+	pub bot: Bool = false
+	pub away: Bool = false
+	pub x: F64 = 0.0
+	pub y: F64 = 0.0
+	pub vx: F64 = 0.0
+	pub vy: F64 = 0.0
+	pub input: Input = Input{}
+	pub charge: I64 = 180
+	pub locked: Bool = false
+	pub fast: Bool = false
+	pub points: I64 = 0
+	pub combo: I64 = 0
+	pub chain: I64 = 0
+	pub stun: I64 = 0
+	pub shield: I64 = 0
+	pub gems: I64 = 0
+	pub best: I64 = 0
+	pub target: I64 = -1
+}
+
+pub struct Rock {
+	pub x: F64 = 0.0
+	pub y: F64 = 0.0
+	pub r: F64 = 0.0
+	pub vx: F64 = 0.0
+	pub vy: F64 = 0.0
+}
+
+pub struct Gem {
+	pub x: F64 = 0.0
+	pub y: F64 = 0.0
+	pub kind: I64 = 0
+}
+
+pub struct World {
+	pub round: I64 = 1
+	pub tick: I64 = 0
+	pub ships: Array[Ship, 16] = Array.Zero()
+	pub rocks: Array[Rock, 16] = Array.Zero()
+	pub gems: Array[Gem, 96] = Array.Zero()
+	seed: I64 = 1
+	nextId: I64 = 0
+}
+
+fun Roll(w: ^World, limit: I64) -> I64 {
+	w.seed = w.seed * 48271 % 2147483647
+	w.seed % limit
+}
+
+fun ClearOfRocks(w: ^World, x: F64, y: F64, margin: F64, count: I64) -> Bool {
+	for i in 0..count {
+		let a = w.rocks[i]
+		let dx = a.x - x
+		let dy = a.y - y
+		if dx * dx + dy * dy < (a.r + margin) * (a.r + margin) { return false }
+	}
+	true
+}
+
+fun Scatter(w: ^World, slot: I64) {
+	var g = Gem{}
+	for attempt in 0..64 {
+		let x = (Roll(w, 2500) - 1250) as F64
+		let y = (Roll(w, 2500) - 1250) as F64
+		if x * x + y * y > 1250.0 * 1250.0 || !ClearOfRocks(w, x, y, 50.0, STONES) {
+			continue
+		}
+		if attempt < 12 {
+			var clear = true
+			for i in 0..LIMIT {
+				let p = w.ships[i]
+				if p.id == 0 { continue }
+				let dx = p.x - x
+				let dy = p.y - y
+				if dx * dx + dy * dy < 8100.0 {
+					clear = false
+					break
+				}
+			}
+			if !clear { continue }
+		}
+		g.x = x
+		g.y = y
+		break
+	}
+	g.kind = if slot < 5 {
+		3
+	} else if slot < 22 {
+		2
+	} else {
+		1
+	}
+	w.gems[slot] = g
+}
+
+fun Terrain(w: ^World) {
+	for i in 0..STONES {
+		let r = (39 + Roll(w, 47)) as F64
+		var a = Rock{ r: r }
+		for attempt in 0..128 {
+			let x = (Roll(w, 2280) - 1140) as F64
+			let y = (Roll(w, 2280) - 1140) as F64
+			if x * x + y * y > 1140.0 * 1140.0 || x * x + y * y < 180.0 * 180.0 { continue }
+			if attempt < 90 && !ClearOfRocks(w, x, y, r + 145.0, i) { continue }
+			a.x = x
+			a.y = y
+			break
+		}
+		a.vx = (Roll(w, 39) - 19) as F64 / 30.0
+		a.vy = (Roll(w, 39) - 19) as F64 / 30.0
+		w.rocks[i] = a
+	}
+	for i in 0..GEMS {
+		Scatter(w, i)
+	}
+}
+
+pub fun New(seed: I64) -> ^World {
+	let w = box World{}
+	Rewind(w, seed)
+	w
+}
+
+/// Reuse the same world for a fresh practice match, including on WASM.
+pub fun Rewind(w: ^World, seed: I64) {
+	w.round = 1
+	w.tick = 0
+	w.nextId = 0
+	w.seed = 1 + (seed & 0x3fffffff)
+	for i in 0..LIMIT {
+		w.ships[i] = Ship{}
+	}
+	Terrain(w)
+}
+
+fun Place(w: ^World, slot: I64, ship: Ship) {
+	var p = ship
+	// Evenly spaced starting sectors, with a safe inner fallback.
+	for i in 0..24 {
+		let angle = slot as F64 * 2.399963 + i as F64 * 0.33
+		let radius = 390.0 + ((slot * 211 + i * 173) % 640) as F64
+		let x = math.Cos(angle) * radius
+		let y = math.Sin(angle) * radius
+		if ClearOfRocks(w, x, y, 125.0, STONES) {
+			p.x = x
+			p.y = y
+			break
+		}
+	}
+	p.shield = 36
+	w.ships[slot] = p
+}
+
+/// Human pilots may take a bot's berth. Other humans are never displaced.
+pub fun Join(w: ^World, color: I64, bot: Bool) -> I64 {
+	var slot = -1
+	for i in 0..LIMIT {
+		if w.ships[i].id == 0 {
+			slot = i
+			break
+		}
+		if !bot && w.ships[i].bot {
+			slot = i
+		}
+	}
+	if slot < 0 { return -1 }
+	w.nextId = w.nextId % 65535 + 1
+	let paint = if bot { (slot + w.round) % 6 } else { math.ClampI64(color, 0, 5) }
+	Place(w, slot, Ship{ id: w.nextId; color: paint; bot: bot })
+	slot
+}
+
+// Construct Ship with its nested Input default within this module. See LA-01.
+pub fun Remove(w: ^World, slot: I64) {
+	if slot >= 0 && slot < LIMIT {
+		w.ships[slot] = Ship{}
+	}
+}
+
+pub fun Bots(w: ^World, desired: I64) -> I64 {
+	var n = 0
+	for i in 0..LIMIT {
+		if w.ships[i].id > 0 && w.ships[i].bot {
+			if n >= desired {
+				w.ships[i] = Ship{}
+			} else {
+				n += 1
+			}
+		}
+	}
+	for n < desired {
+		if Join(w, 0, true) < 0 { break }
+		n += 1
+	}
+	n
+}
+
+pub fun Reset(w: ^World) {
+	w.round = w.round % 65535 + 1
+	w.tick = 0
+	Terrain(w)
+	for i in 0..LIMIT {
+		let p = w.ships[i]
+		if p.id != 0 {
+			Place(w, i, Ship{
+				id: p.id
+				color: p.color
+				bot: p.bot
+				away: p.away
+			})
+		}
+	}
+}
+
+pub fun SetInput(w: ^World, slot: I64, input: Input) {
+	if slot < 0 || slot >= LIMIT { return }
+	w.ships[slot].input = Input{
+		x: math.ClampI64(input.x, -100, 100)
+		y: math.ClampI64(input.y, -100, 100)
+		boost: input.boost
+		seq: input.seq & 65535
+	}
+}
+
+pub fun Surge(tick: I64) -> Bool {
+	tick < DURATION && tick % 900 >= 690
+}

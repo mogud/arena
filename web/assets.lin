@@ -1,0 +1,16 @@
+//! Exactly the directory published to Pages. The server reads no local files.
+import core.embed
+
+@Embed("site")
+const PUBLIC: embed.FS
+
+pub fun Asset(path: String) -> String {
+	if let .Some(data) = PUBLIC.Get(path) {
+		let b = StringBuilder.New()
+		for i in 0..data.Len() {
+			b.AppendByte(data[i])
+		}
+		return b.Build()
+	}
+	""
+}

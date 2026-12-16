@@ -1,0 +1,79 @@
+import std.testing
+import core.math
+
+@Test
+fun TestMatchAndSeats(t: ^testing.Test) {
+	let w = New(7)
+	t.Equal(Bots(w, 40), LIMIT)
+	let me = Join(w, 3, false)
+	t.Assert(me >= 0 && !w.ships[me].bot)
+	let id = w.ships[me].id
+	t.Equal(Bots(w, 6), 6)
+	SetInput(w, me, Input{
+		x: 999
+		y: -999
+		seq: 65538
+		boost: true
+	})
+	t.Equal(w.ships[me].input.x, 100)
+	t.Equal(w.ships[me].input.seq, 2)
+	for i in 0..DURATION {
+		Step(w)
+	}
+	t.Equal(w.tick, DURATION)
+	t.Assert(w.ships[0].gems > 8)
+	for i in 0..LIMIT {
+		let p = w.ships[i]
+		t.Assert(p.x * p.x + p.y * p.y < 1350.0 * 1350.0)
+		t.Assert(p.charge >= 0 && p.charge <= 180)
+	}
+	let score = w.ships[0].points
+	for i in 0..REST - 1 {
+		Step(w)
+	}
+	t.Equal(w.ships[0].points, score)
+	Step(w)
+	t.Equal(w.tick, 0)
+	t.Equal(w.round, 2)
+	t.Equal(w.ships[me].id, id)
+	t.Equal(w.ships[0].points, 0)
+}
+
+@Test
+fun TestPickupAndCrash(t: ^testing.Test) {
+	let w = New(17)
+	_ = Join(w, 0, false)
+	w.ships[0] = Ship{ id: 1 }
+	for i in 0..GEMS {
+		w.gems[i] = Gem{ x: 990.0; y: 10.0; kind: 1 }
+	}
+	for i in 0..4 {
+		w.gems[i] = Gem{ kind: 1 }
+	}
+	Collect(w, 0)
+	t.Equal(w.ships[0].points, 50)
+	t.Equal(w.ships[0].combo, 4)
+	w.tick = 750
+	w.gems[0] = Gem{ kind: 3 }
+	Collect(w, 0)
+	t.Equal(w.ships[0].points, 250)
+	w.rocks[0] = Rock{ x: 35.0; r: 63.0 }
+	let hit = Bump(w, w.ships[0])
+	t.Equal(hit.points, 235)
+	t.Equal(hit.chain, 0)
+	t.Assert(hit.stun > 0 && hit.x <= -44.0)
+	t.Equal(Bump(w, hit).points, hit.points)
+}
+
+@Test
+fun TestFlight(t: ^testing.Test) {
+	var p = Ship{ id: 2; input: Input{ x: 100; boost: true } }
+	for i in 0..60 {
+		p = Fly(p)
+	}
+	t.Assert(p.x > 1000.0 && p.charge == 0 && p.locked)
+	for i in 0..120 {
+		p = Fly(p)
+	}
+	t.Assert(math.Abs(p.x) < RADIUS && p.y == 0.0)
+}

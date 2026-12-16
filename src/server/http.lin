@@ -1,0 +1,109 @@
+import std.net
+import std.strings
+import std.time
+import src.protocol as ws
+import src.host
+import web
+
+fun Http(c: net.TcpStream, code: String, mime: String, body: String, head: Bool) {
+	let header = "HTTP/1.1 " + code + "\r\nContent-Type: " + mime + "\r\nContent-Length: " + body.Len().ToString() + "\r\nConnection: close\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\n\r\n"
+	if ws.Write(c, header) && !head && body != "" {
+		_ = ws.Write(c, body)
+	}
+}
+
+fun Mime(path: String) -> String {
+	if path.EndsWith(".html") { return "text/html; charset=utf-8" }
+	if path.EndsWith(".mjs") || path.EndsWith(".js") {
+		return "text/javascript; charset=utf-8"
+	}
+	if path.EndsWith(".css") { return "text/css; charset=utf-8" }
+	if path.EndsWith(".wasm") { return "application/wasm" }
+	if path.EndsWith(".svg") { return "image/svg+xml" }
+	if path.EndsWith(".png") { return "image/png" }
+	if path.EndsWith(".woff2") { return "font/woff2" }
+	""
+}
+
+fun ServeOne(stream: net.TcpStream, f: ^Fleet, id: I64) {
+	var c = stream
+	defer {
+		c.Close()
+		_ = (*f.sockets).FetchSub(1)
+	}
+	c.SetReadTimeoutMs(7000)
+	c.SetWriteTimeoutMs(4000)
+	let req = match ws.ReadRequest(c) {
+		.Err(_) => {
+			return
+		}
+		.Ok(r) => r
+	}
+	let head = req.method == "HEAD"
+	if req.method != "GET" && !head {
+		Http(c, "405 Method Not Allowed", "text/plain", "", head)
+		return
+	}
+	let path = req.path.Split("?")[0]
+	if path == "/socket" {
+		let upgrade = ws.Upgrade(req)
+		if upgrade == "" {
+			Http(c, "400 Bad Request", "text/plain", "", false)
+			return
+		}
+		if ws.Write(c, upgrade) {
+			Socket(c, f, id, req.body)
+		}
+		return
+	}
+	if path == "/api/arena" {
+		Http(c, "200 OK", "application/json", State(f), head)
+		return
+	}
+	if path.StartsWith("/") && !path.Contains("..") {
+		let file = if path == "/" { "index.html" } else { path.Slice(1, path.Len()) }
+		let mime = Mime(file)
+		if mime != "" {
+			let asset = web.Asset(file)
+			if asset != "" {
+				Http(c, "200 OK", mime, asset, head)
+				return
+			}
+		}
+	}
+	Http(c, "404 Not Found", "text/plain", "Not Found", head)
+}
+
+pub fun Run(port: I64, lan: Bool, open: Bool, bots: I64) -> Unit ! String {
+	let hostName = if lan { "0.0.0.0" } else { "127.0.0.1" }
+	var listener = try net.TcpListener.Listen(hostName, port)
+	defer {
+		listener.Close()
+	}
+	let key = host.Token()
+	if key == "" { return .Err("Operating system random generator unavailable.") }
+	Println("Lin Arena   /   0.1.0     Ctrl+C to stop")
+	let actual = listener.Port()
+	let f = Start(actual, lan, key, bots)
+	let home = "http://127.0.0.1:" + actual.ToString() + "/"
+	Println("  Play   " + home)
+	let admin = home + "#host=" + key
+	Println("  Host   " + admin + "   (private)")
+	if open {
+		host.Open(admin)
+	}
+	var peer = 0
+	for {
+		let conn = try listener.Accept()
+		if (*f.sockets).FetchAdd(1) >= 192 {
+			_ = (*f.sockets).FetchSub(1)
+			var busy = conn
+			busy.Close()
+			continue
+		}
+		peer += 1
+		let id = peer
+		_ = spawn { ServeOne(conn, f, id) }
+	}
+	.Ok(.())
+}

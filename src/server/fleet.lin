@@ -1,0 +1,91 @@
+import std.time
+import std.strings
+import core.atomic
+import src.observability as stats
+import src.host
+
+internal struct Fleet {
+	internal rooms: Array[Channel[Command], 4] = Array.Zero()
+	internal pulses: Array[Channel[I64], 4] = Array.Zero()
+	internal started: I64
+	internal key: String
+	internal lan: Bool
+	internal port: I64
+	internal clients: ^atomic.I64
+	internal sockets: ^atomic.I64
+	internal links: String
+}
+
+fun Pulse(f: ^Fleet) {
+	var next = time.NowNanos()
+	for {
+		let now = time.NowNanos()
+		for i in 0..ROOMS {
+			_ = f.pulses[i].TrySend(now)
+		}
+		next += PERIOD
+		if next < now {
+			next = now + PERIOD
+		}
+		time.SleepNanos(next - now)
+	}
+}
+
+internal fun Start(port: I64, lan: Bool, key: String, bots: I64) -> ^Fleet {
+	let t = time.NowNanos()
+	let links = StringBuilder.New()
+	if lan {
+		for ip in host.Addresses() {
+			let address = "http://" + ip + ":" + port.ToString() + "/"
+			Println("  LAN    " + address)
+			if links.Len() > 0 {
+				links.Append(",")
+			}
+			links.Append("\"" + address + "\"")
+		}
+	}
+	let f = box Fleet{
+		started: t
+		key: key
+		lan: lan
+		port: port
+		clients: box atomic.I64.New(0)
+		sockets: box atomic.I64.New(0)
+		links: links.Build()
+	}
+	for i in 0..ROOMS {
+		let q = Channel[Command].New(256)
+		let pulse = Channel[I64].New(1)
+		let seed = t / 1000 + i * 991
+		f.rooms[i] = q
+		f.pulses[i] = pulse
+		_ = spawn { RoomLoop(q, pulse, seed, bots) }
+	}
+	_ = spawn { Pulse(f) }
+	f
+}
+
+internal fun Ask(q: Channel[Command], cmd: Command) -> Reply {
+	_ = q <- cmd
+	<-cmd.out ?? Reply{ text: "error|offline" }
+}
+
+internal fun State(f: ^Fleet) -> String {
+	let b = StringBuilder.New()
+	b.Append(stats.Overview(f.started, (*f.clients).Load()))
+	b.Append(",\"lan\":")
+	b.AppendBool(f.lan)
+	b.Append(",\"port\":")
+	b.AppendI64(f.port)
+	b.Append(",\"links\":[" + f.links + "],\"rooms\":[")
+	let answer = Channel[Reply].New(1)
+	for i in 0..ROOMS {
+		if i > 0 {
+			b.Append(",")
+		}
+		let room = Ask(f.rooms[i], Command{ kind: "status"; out: answer })
+		b.Append(room.text)
+	}
+	b.Append("]}")
+	b.Build()
+}

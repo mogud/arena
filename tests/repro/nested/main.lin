@@ -1,0 +1,24 @@
+import tests.repro.nested.model
+
+@Export("Control")
+pub fun Control() -> I64 {
+	let p = model.New()
+	p.input.x
+}
+
+@Export("Actual")
+pub fun Actual() -> I64 {
+	let p = model.Pilot{}
+	p.input.x
+}
+
+pub fun Main() -> I64 {
+	Println(I64ToString(Control()))
+	let value = Actual()
+	Println(I64ToString(value))
+	if value == 3 {
+		0
+	} else {
+		1
+	}
+}

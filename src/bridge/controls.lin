@@ -1,0 +1,48 @@
+//! Compiled to browser JavaScript by Lin. Input dead zones and network
+//! pacing are independent of the Canvas renderer and of actual frame rate.
+import core.math
+
+@Export("Axes")
+pub fun Axes(x: F64, y: F64, radius: F64, dead: F64) -> I32 {
+	let mag = math.Sqrt(x * x + y * y)
+	if mag <= dead || mag < 0.001 { return 25700 }
+	let scale = math.Min(1.0, (mag - dead) / math.Max(1.0, radius - dead)) * 100.0 / mag
+	let a = math.ClampI64(math.Round(x * scale) as I64, -100, 100)
+	let b = math.ClampI64(math.Round(y * scale) as I64, -100, 100)
+	(a + 100 + (b + 100) * 256) as I32
+}
+
+@Export("RetryDelay")
+pub fun RetryDelay(attempt: I32) -> I32 {
+	var ms = 240i32
+	var n = 0i32
+	for n < attempt && ms < 1900 {
+		ms *= 2
+		n += 1
+	}
+	ms
+}
+
+@Export("Window")
+pub fun Window(rttMs: F64) -> I32 {
+	math.ClampI64((rttMs / 50.0) as I64 + 3, 3, 9) as I32
+}
+
+@Export("Filter")
+pub fun Filter(previous: F64, sample: F64, dt: F64, response: F64) -> F64 {
+	if previous < 0.0 { return sample }
+	let x = math.Max(0.0, dt * response)
+	math.Lerp(previous, sample, 1.0 - 1.0 / (1.0 + x + 0.5 * x * x))
+}
+
+@Export("CameraZoom")
+pub fun CameraZoom(width: F64, height: F64, speed: F64, overview: I32) -> F64 {
+	let short = math.Min(width, height)
+	if overview != 0 { return math.Max(0.08, (short - 92.0) / 2680.0) }
+	let scale = math.Clamp(short / if width < 700.0 { 620.0 } else { 890.0 }, 0.52, 1.22)
+	scale * (1.0 - math.Clamp((speed - 330.0) / 325.0, 0.0, 1.0) * 0.15)
+}
+
+pub fun Main() -> I64 {
+	0
+}

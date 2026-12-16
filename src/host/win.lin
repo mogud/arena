@@ -1,0 +1,61 @@
+@file:When(BuildTarget.OS == .Windows)
+@file:Unsafe
+
+import std.strings
+import std.encoding
+import std.ffi
+
+@Extern("BCryptGenRandom", lib: "bcrypt")
+fun Random(handle: I64, dest: *U8, length: I32, flags: I32) -> I32
+
+@Extern("K32GetProcessMemoryInfo", lib: "kernel32")
+fun Memory(handle: I64, counters: *I64, size: I32) -> I32
+
+@Extern("GetIpAddrTable", lib: "iphlpapi")
+fun IpTable(table: *U32, size: *U32, sorted: I32) -> I32
+
+@Extern("ShellExecuteW", lib: "shell32")
+fun Shell(hwnd: I64, op: I64, url: *U16, args: I64, dir: I64, show: I32) -> I64
+
+pub fun Token() -> String {
+	var raw = Array[U8, 24].Zero()
+	if Random(0, raw.AsPtr(), 24, 2) != 0 { return "" }
+	encoding.Base64UrlEncode(ffi.StringFromBytes(raw.AsPtr(), 24))
+}
+
+pub fun WorkingSet() -> I64 {
+	var counters = Array[I64, 9].Zero()
+	if Memory(-1, counters.AsPtr(), 72) == 0 { return 0 }
+	counters[2]
+}
+
+pub fun Open(url: String) {
+	if !url.StartsWith("http://127.0.0.1:") || url.Len() > 240 { return }
+	var wide = Array[U16, 256].Zero()
+	for i in 0..url.Len() {
+		wide[i] = url.ByteAt(i) as U16
+	}
+	_ = Shell(0, 0, wide.AsPtr(), 0, 0, 1)
+}
+
+// 1 DWORD count, followed by 24-byte MIB_IPADDRROW records. Advertise
+// only private IPv4 addresses and only if the host enabled LAN mode.
+pub fun Addresses() -> List[String] {
+	let ips: List[String] = []
+	var table = Array[U32, 1024].Zero()
+	var bytes = 4096 as U32
+	if IpTable(table.AsPtr(), &bytes, 0) != 0 { return ips }
+	let count = table[0] as I64
+	if count > 170 { return ips }
+	for i in 0..count {
+		let addr = table[1 + i * 6] as I64
+		let a = addr & 255
+		let b = addr >> 8 & 255
+		let c = addr >> 16 & 255
+		let d = addr >> 24 & 255
+		if a == 10 || a == 172 && b >= 16 && b <= 31 || a == 192 && b == 168 {
+			ips.Push(a.ToString() + "." + b.ToString() + "." + c.ToString() + "." + d.ToString())
+		}
+	}
+	ips
+}

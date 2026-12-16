@@ -1,0 +1,253 @@
+//! A room is an actor. All world mutations, including reconnect and
+//! administration, are serialized here. Snapshot strings are immutable.
+import std.ffi
+import std.alloc
+import std.time
+import std.strings
+import src.game
+import src.protocol as ws
+import src.observability as stats
+
+internal const ROOMS: I64 = 4
+internal const GRACE: I64 = 15000000000
+internal const PERIOD: I64 = 33333333
+
+internal struct Reply {
+	internal text: String = ""
+	internal frame: String = ""
+	internal names: String = ""
+	internal revision: I64 = 0
+	internal slot: I64 = -2
+}
+
+internal struct Command {
+	internal kind: String
+	internal out: Channel[Reply]
+	internal slot: I64 = -1
+	internal peer: I64 = 0
+	internal name: String = ""
+	internal token: String = ""
+	internal fresh: String = ""
+	internal value: I64 = 0
+	internal revision: I64 = 0
+	internal input: game.Input = game.Input{}
+}
+
+struct Seat {
+	peer: I64 = 0
+	expires: I64 = 0
+	lastInput: I64 = 0
+	name: String = ""
+	token: String = ""
+}
+
+struct Room {
+	w: ^game.World
+	buffer: *U8
+	seats: Array[Seat, 16] = Array.Zero()
+	watchers: I64 = 0
+	desired: I64 = 5
+	bots: I64 = 0
+	players: I64 = 0
+	reserved: I64 = 0
+	revision: I64 = 0
+	names: String = ""
+	frame: String = ""
+	stats: stats.Metrics = stats.Metrics{}
+}
+
+fun Publish(r: ^Room) {
+	unsafe {
+		game.Pack(r.w, r.buffer)
+		r.frame = ws.Frame(2, ffi.StringFromBytes(r.buffer, game.SIZE))
+	}
+}
+
+fun Roster(r: ^Room) {
+	r.bots = game.Bots(r.w, r.desired)
+	r.revision += 1
+	let b = StringBuilder.New()
+	b.Append("names")
+	for i in 0..game.LIMIT {
+		b.Append("|")
+		b.Append(r.seats[i].name)
+	}
+	r.names = ws.Frame(1, b.Build())
+	Publish(r)
+}
+
+fun Tick(r: ^Room, now: I64) {
+	let start = time.NowNanos()
+	var dirty = false
+	for i in 0..game.LIMIT {
+		let seat = r.seats[i]
+		if seat.expires > 0 && now >= seat.expires {
+			r.seats[i] = Seat{}
+			game.Remove(r.w, i)
+			r.reserved -= 1
+			dirty = true
+		} else if seat.peer != 0 && now - seat.lastInput > 400000000 {
+			r.w.ships[i].input = game.Input{ seq: r.w.ships[i].input.seq }
+		}
+	}
+	if dirty {
+		Roster(r)
+	}
+	game.Step(r.w)
+	if r.players > 0 || r.watchers > 0 {
+		Publish(r)
+	}
+	r.stats.Sample(time.ElapsedNanos(start), now)
+}
+
+fun Status(r: ^Room) -> String {
+	let s = StringBuilder.New()
+	s.Append("{\"players\":")
+	s.AppendI64(r.players)
+	s.Append(",\"watchers\":")
+	s.AppendI64(r.watchers)
+	s.Append(",\"reserved\":")
+	s.AppendI64(r.reserved)
+	s.Append(",\"bots\":")
+	s.AppendI64(r.bots)
+	s.Append(",\"desired\":")
+	s.AppendI64(r.desired)
+	s.Append(",\"round\":")
+	s.AppendI64(r.w.round)
+	s.Append(",\"tick\":")
+	s.AppendI64(r.w.tick)
+	s.Append(r.stats.Format())
+	s.Append("}")
+	s.Build()
+}
+
+fun Snapshot(r: ^Room, cmd: Command, slot: I64) -> Reply {
+	let names = if cmd.revision == r.revision { "" } else { r.names }
+	r.stats.Snapshot(r.frame.Len() + names.Len())
+	Reply{
+		frame: r.frame
+		names: names
+		slot: slot
+		revision: r.revision
+	}
+}
+
+fun Join(r: ^Room, cmd: Command) -> Reply {
+	if cmd.kind == "watch" {
+		if r.watchers >= 32 { return Reply{ text: "error|full" } }
+		r.watchers += 1
+		Publish(r)
+		var answer = Snapshot(r, cmd, -1)
+		answer.text = "welcome|-1||0"
+		return answer
+	}
+	var slot = -1
+	if cmd.token != "" {
+		for i in 0..game.LIMIT {
+			if r.seats[i].token == cmd.token {
+				slot = i
+				if r.seats[i].expires > 0 {
+					r.reserved -= 1
+				} else {
+					r.players -= 1
+				}
+				break
+			}
+		}
+		if slot < 0 { return Reply{ text: "error|expired" } }
+	} else {
+		// A first pilot sees a complete match instead of joining idle bots late.
+		if r.players + r.reserved + r.watchers == 0 {
+			game.Reset(r.w)
+		}
+		slot = game.Join(r.w, cmd.value, false)
+		if slot < 0 { return Reply{ text: "error|full" } }
+	}
+	r.players += 1
+	r.seats[slot] = Seat{
+		peer: cmd.peer
+		token: cmd.fresh
+		name: cmd.name
+		lastInput: time.NowNanos()
+	}
+	r.w.ships[slot].away = false
+	r.w.ships[slot].input = game.Input{}
+	Roster(r)
+	var answer = Snapshot(r, cmd, slot)
+	let resumed = if cmd.token == "" { "0" } else { "1" }
+	answer.text = "welcome|" + slot.ToString() + "|" + cmd.fresh + "|" + resumed
+	answer
+}
+
+fun Handle(r: ^Room, cmd: Command) -> Reply {
+	if cmd.kind == "status" { return Reply{ text: Status(r) } }
+	if cmd.kind == "join" || cmd.kind == "watch" { return Join(r, cmd) }
+	if cmd.kind == "bots" {
+		r.desired = cmd.value
+		Roster(r)
+		return Reply{ text: "ok|" + r.bots.ToString() }
+	}
+	if cmd.kind == "reset" {
+		game.Reset(r.w)
+		Publish(r)
+		return Reply{ text: "ok|" + r.w.round.ToString() }
+	}
+	let slot = cmd.slot
+	if slot >= 0 && r.seats[slot].peer != cmd.peer {
+		return Reply{ text: "error|replaced" }
+	}
+	if cmd.kind == "poll" {
+		if slot >= 0 {
+			game.SetInput(r.w, slot, cmd.input)
+			r.seats[slot].lastInput = time.NowNanos()
+		}
+		return Snapshot(r, cmd, slot)
+	}
+	if slot < 0 {
+		r.watchers -= 1
+	} else {
+		r.players -= 1
+		if cmd.kind == "leave" {
+			r.seats[slot] = Seat{}
+			game.Remove(r.w, slot)
+			Roster(r)
+		} else {
+			r.reserved += 1
+			r.seats[slot].peer = 0
+			r.seats[slot].expires = time.NowNanos() + GRACE
+			r.w.ships[slot].away = true
+			Publish(r)
+		}
+	}
+	Reply{}
+}
+
+internal fun RoomLoop(inbox: Channel[Command], pulse: Channel[I64], seed: I64, bots: I64) {
+	let raw = unsafe alloc.Alloc[U8](game.SIZE)
+	defer {
+		unsafe alloc.Free(raw)
+	}
+	let room = box Room{ w: game.New(seed); buffer: raw; desired: bots }
+	Roster(room)
+	var last = time.NowNanos()
+	for {
+		select {
+			let tick = <-pulse {
+				let now = tick ?? 0
+				if now - last > 5 * PERIOD {
+					last = now - 5 * PERIOD
+				}
+				for now - last >= PERIOD {
+					last += PERIOD
+					Tick(room, last)
+				}
+			}
+			let work = <-inbox {
+				if let .Some(cmd) = work {
+					let result = Handle(room, cmd)
+					_ = cmd.out <- result
+				}
+			}
+		}
+	}
+}

@@ -1,0 +1,56 @@
+import std.os
+import std.strings
+import src.server
+
+pub fun Main() -> I64 {
+	let args = os.Args()
+	var port = 8787
+	var lan = false
+	var open = true
+	var bots = 5
+	var i = 1
+	for i < args.Len() {
+		let option = args[i]
+		i += 1
+		if option == "--no-open" {
+			open = false
+			continue
+		}
+		if option == "--lan" {
+			lan = true
+			continue
+		}
+		if option == "--help" {
+			Println("LinArena [--port 8787] [--lan] [--bots 5] [--no-open]")
+			Println("Loopback by default. --lan listens on all IPv4 interfaces.")
+			return 0
+		}
+		if option == "--port" && i < args.Len() {
+			port = I64.Parse(args[i]) ?? -1
+			if port < 0 || port > 65535 {
+				Println("Invalid TCP port")
+				return 2
+			}
+			i += 1
+			continue
+		}
+		if option == "--bots" && i < args.Len() {
+			bots = I64.Parse(args[i]) ?? -1
+			if bots < 0 || bots > 16 {
+				Println("Bot count must be 0..16")
+				return 2
+			}
+			i += 1
+			continue
+		}
+		Println("Unknown or incomplete option. Run LinArena --help.")
+		return 2
+	}
+	match server.Run(port, lan, open, bots) {
+		.Ok(_) => 0
+		.Err(e) => {
+			Println("Arena: " + e + " (try --port 0 for a free port)")
+			1
+		}
+	}
+}

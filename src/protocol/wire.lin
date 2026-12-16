@@ -1,0 +1,152 @@
+//! Bounded HTTP upgrade and ordered WebSocket messages. One coroutine owns
+//! both sides of a connection, so close, writes and fragmented reads agree.
+import std.net
+import std.strings
+import std.http
+
+pub fun ReadRequest(conn: net.TcpStream) -> http.Request ! String {
+	var wire = ""
+	for wire.Len() < 16384 {
+		let part = try conn.Recv(4096)
+		if part == "" { return .Err("closed") }
+		wire += part
+		let end = wire.IndexOf("\r\n\r\n")
+		if end >= 0 {
+			if end > 16380 || !wire.Slice(0, end).IsValidUtf8() {
+				return .Err("bad request")
+			}
+			return http.ParseRequest(wire)
+		}
+	}
+	.Err("header too large")
+}
+
+pub fun Write(conn: net.TcpStream, wire: String) -> Bool {
+	var offset = 0
+	for offset < wire.Len() {
+		match conn.Send(wire.Slice(offset, wire.Len())) {
+			.Ok(n) => {
+				if n < 1 { return false }
+				offset += n
+			}
+			.Err(_) => {
+				return false
+			}
+		}
+	}
+	true
+}
+
+pub fun Frame(kind: I64, data: String) -> String {
+	let n = data.Len()
+	if n > 65535 { return "" }
+	let out = StringBuilder.New()
+	out.AppendByte((128 + kind) as U8)
+	if n < 126 {
+		out.AppendByte(n as U8)
+	} else {
+		out.AppendByte(126 as U8)
+		out.AppendByte((n >> 8) as U8)
+		out.AppendByte((n & 255) as U8)
+	}
+	out.Append(data)
+	out.Build()
+}
+
+pub struct Packet {
+	pub kind: I64
+	pub data: String
+}
+
+pub struct Reader {
+	pub rest: String
+}
+
+def Reader {
+	fun Need(var self, conn: net.TcpStream, n: I64) -> Unit ! String {
+		for self.rest.Len() < n {
+			let more = try conn.Recv(2048)
+			if more == "" { return .Err("closed") }
+			self.rest += more
+		}
+		.Ok(.())
+	}
+
+	pub fun Next(var self, conn: net.TcpStream) -> Packet ! String {
+		var assembled = ""
+		var start = 0
+		var fragments = 0
+		for {
+			try self.Need(conn, 2)
+			let b = self.rest.ByteAt(0) as I64
+			let m = self.rest.ByteAt(1) as I64
+			let kind = b & 15
+			let fin = b >= 128
+			var n = m & 127
+			if b & 112 != 0 || m < 128 || kind >= 8 && (!fin || n > 125) || n == 127 {
+				return .Err("protocol")
+			}
+			var off = 2
+			if n == 126 {
+				try self.Need(conn, 4)
+				off = 4
+				n = self.rest.ByteAt(2) as I64 * 256 + self.rest.ByteAt(3) as I64
+				if n < 126 { return .Err("protocol") }
+			}
+			if n > 1024 { return .Err("limit") }
+			try self.Need(conn, off + 4 + n)
+			let out = StringBuilder.New()
+			for i in 0..n {
+				out.AppendByte(self.rest.ByteAt(off + 4 + i) ^ self.rest.ByteAt(off + i % 4))
+			}
+			let part = out.Build()
+			self.rest = self.rest.Slice(off + 4 + n, self.rest.Len())
+			fragments += 1
+			if fragments > 32 { return .Err("limit") }
+			if kind == 8 {
+				if n == 1 { return .Err("protocol") }
+				if n >= 2 {
+					let code = 256 * part.ByteAt(0) as I64 + part.ByteAt(1) as I64
+					if code < 1000 || code == 1004 || code == 1005 || code == 1006 || code > 1014 && code < 3000 || code >= 5000 {
+						return .Err("protocol")
+					}
+					if !part.Slice(2, n).IsValidUtf8() { return .Err("utf8") }
+				}
+				_ = Write(conn, Frame(8, part))
+				return .Err("closed")
+			}
+			if kind == 9 {
+				if !Write(conn, Frame(10, part)) { return .Err("closed") }
+				continue
+			}
+			if kind == 10 { continue }
+			if kind == 1 || kind == 2 {
+				if start != 0 { return .Err("protocol") }
+				start = kind
+			} else if kind != 0 || start == 0 {
+				return .Err("protocol")
+			}
+			assembled += part
+			if assembled.Len() > 1024 { return .Err("limit") }
+			if fin {
+				if start == 1 && !assembled.IsValidUtf8() { return .Err("utf8") }
+				return .Ok(Packet{ kind: start; data: assembled })
+			}
+		}
+		.Err("closed")
+	}
+}
+
+pub fun End(conn: net.TcpStream, reason: String) {
+	if reason == "closed" { return }
+	let code = match reason {
+		"limit" => 1009
+		"utf8" => 1007
+		"policy" => 1008
+		_ => 1002
+	}
+	let msg = StringBuilder.New()
+	msg.AppendByte((code >> 8) as U8)
+	msg.AppendByte((code & 255) as U8)
+	_ = Write(conn, Frame(8, msg.Build()))
+}

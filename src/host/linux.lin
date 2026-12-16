@@ -1,0 +1,43 @@
+@file:When(BuildTarget.OS == .Linux)
+@file:Unsafe
+
+import std.encoding
+import std.ffi
+import std.strings
+import std.fs
+
+@Extern("getrandom", lib: "c")
+fun Random(dest: *U8, length: I64, flags: I32) -> I64
+
+pub fun Token() -> String {
+	var raw = Array[U8, 24].Zero()
+	if Random(raw.AsPtr(), 24, 0) != 24 { return "" }
+	encoding.Base64UrlEncode(ffi.StringFromBytes(raw.AsPtr(), 24))
+}
+
+pub fun WorkingSet() -> I64 {
+	if let .Ok(handle) = fs.File.Open("/proc/self/status", "r") {
+		var file = handle
+		defer {
+			file.Close()
+		}
+		if let .Ok(body) = file.ReadAll() {
+			for line in body.Split("\n") {
+				if line.StartsWith("VmRSS:") {
+					let parts = line.Slice(6, line.Len()).Trim().Split(" ")
+					return (I64.Parse(parts[0]) ?? 0) * 1024
+				}
+			}
+		}
+	}
+	0
+}
+
+pub fun Open(url: String) {
+	_ = url
+}
+
+pub fun Addresses() -> List[String] {
+	let empty: List[String] = []
+	empty
+}

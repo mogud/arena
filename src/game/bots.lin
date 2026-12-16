@@ -1,0 +1,47 @@
+import core.math
+
+// Short look-ahead with a tangential escape vector near a rock. The
+// autopilot uses the same steering interface as a person.
+fun Steer(w: ^World, ship: Ship) -> Ship {
+	var p = ship
+	var best = 100000000.0
+	for i in 0..GEMS {
+		let g = w.gems[i]
+		let x = g.x - p.x
+		let y = g.y - p.y
+		var cost = x * x + y * y - (x * p.vx + y * p.vy) * 0.25
+		if g.kind > 1 {
+			cost *= 0.72
+		}
+		if p.target == i {
+			cost *= 0.72
+		}
+		if cost < best {
+			best = cost
+			p.target = i
+		}
+	}
+	let goal = w.gems[p.target]
+	var dx = goal.x - p.x - p.vx * 0.09
+	var dy = goal.y - p.y - p.vy * 0.09
+	let length = math.Max(1.0, math.Sqrt(dx * dx + dy * dy))
+	dx /= length
+	dy /= length
+	var boost = p.charge > 95 && length > 270.0 && (w.tick / 120 + p.id) % 3 == 0
+	for i in 0..STONES {
+		let a = w.rocks[i]
+		let x = p.x + p.vx * 0.24 - a.x
+		let y = p.y + p.vy * 0.24 - a.y
+		let margin = a.r + 58.0
+		if x * x + y * y < margin * margin {
+			let dir = if x * dy > y * dx { 1.0 } else { -1.0 }
+			let scale = 1.0 / math.Max(1.0, math.Sqrt(x * x + y * y))
+			dx += (x - dir * y) * scale * 1.45
+			dy += (y + dir * x) * scale * 1.45
+			boost = false
+		}
+	}
+	let gain = 100.0 / math.Max(1.0, math.Sqrt(dx * dx + dy * dy))
+	p.input = Input{ x: (dx * gain) as I64; y: (dy * gain) as I64; boost: boost }
+	p
+}

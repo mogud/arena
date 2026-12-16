@@ -1,0 +1,13 @@
+pub struct Input {
+	pub x: I64 = 3
+	pub y: I64 = 6
+}
+
+pub struct Pilot {
+	pub input: Input = Input{}
+	pub score: I64 = 0
+}
+
+pub fun New() -> Pilot {
+	Pilot{}
+}
