@@ -1,6 +1,6 @@
 # Lin Arena · 星环竞技场
 
-用 [Lin 0.10.0](https://github.com/mogud/lin/releases/tag/0.10.0) 编写的实时多人太空竞技游戏。驾驶飞船穿过陨石带，收集星晶、延续连击，在 90 秒内争夺榜首。
+用 [Lin 0.11.1](https://github.com/mogud/lin/releases/tag/0.11.1) 编写的实时多人太空竞技游戏。驾驶飞船穿过陨石带，收集星晶、延续连击，在 90 秒内争夺榜首。
 
 **[浏览器试玩](https://mogud.github.io/arena/)　·　[下载 Windows x64 便携包](https://github.com/mogud/arena/releases/latest/download/LinArena-windows-x64.zip)　·　[版本与校验文件](https://github.com/mogud/arena/releases/latest)**
 
@@ -71,4 +71,4 @@ node tests/browser-round.mjs https://mogud.github.io/arena/
 
 固定输入测试逐字节对比 3,010 帧，包括一整局、结算和下一局开头。在开发机 Windows x64 的一次回环测试中，64 个客户端分布在四个房间，100 秒共收到 127,857 帧，往返延迟 P95 为 1.25 ms，进程工作集采样峰值为 28.2 MiB。此结果只反映该次同机测试，不代表公网延迟或容量上限。
 
-更多细节见 [架构与协议](docs/architecture.md)、[Lin 问题与最小复现](docs/lin-issues.md) 和 [Windows 使用说明](docs/Start.txt)。
+更多细节见 [架构与协议](docs/architecture.md) 和 [Windows 使用说明](docs/Start.txt)。

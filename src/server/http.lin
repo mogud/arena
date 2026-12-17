@@ -96,7 +96,7 @@ pub fun Run(port: I64, lan: Bool, open: Bool, bots: I64, fallback: Bool) -> Unit
 	}
 	let key = host.Token()
 	if key == "" { return .Err("Operating system random generator unavailable.") }
-	Println("Lin Arena   /   0.1.0     Ctrl+C to stop")
+	Println("Lin Arena   /   0.1.1     Ctrl+C to stop")
 	let actual = listener.Port()
 	let f = Start(actual, lan, key, bots)
 	let home = "http://127.0.0.1:" + actual.ToString() + "/"
