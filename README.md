@@ -1,6 +1,6 @@
 # Lin Arena · 星环竞技场
 
-用 [Lin 0.11.1](https://github.com/mogud/lin/releases/tag/0.11.1) 编写的实时多人太空竞技游戏。驾驶飞船穿过陨石带，收集星晶、延续连击，在 90 秒内争夺榜首。
+用 [Lin 0.11.1](https://github.com/linlang-dev/lin/releases/tag/0.11.1) 编写的实时多人太空竞技游戏。驾驶飞船穿过陨石带，收集星晶、延续连击，在 90 秒内争夺榜首。
 
 **[浏览器试玩](https://mogud.github.io/arena/)　·　[下载 Windows x64 便携包](https://github.com/mogud/arena/releases/latest/download/LinArena-windows-x64.zip)　·　[版本与校验文件](https://github.com/mogud/arena/releases/latest)**
 
