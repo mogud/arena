@@ -14,7 +14,7 @@ pub fun Main() -> I64 {
 	defer {
 		alloc.Free(buffer)
 	}
-	var file = match fs.File.Open(".lin/tmp/native.frames", "wb") {
+	var file = match fs.File.Create(".lin/tmp/native.frames") {
 		.Ok(f) => f
 		.Err(_) => {
 			return 1
