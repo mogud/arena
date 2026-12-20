@@ -16,7 +16,7 @@ pub fun Token() -> String {
 }
 
 pub fun WorkingSet() -> I64 {
-	if let .Ok(handle) = fs.File.Open("/proc/self/status", "r") {
+	if let .Ok(handle) = fs.File.Open("/proc/self/status") {
 		var file = handle
 		defer {
 			file.Close()
