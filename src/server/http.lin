@@ -31,8 +31,8 @@ fun ServeOne(stream: net.TcpStream, f: ^Fleet, id: I64) {
 		c.Close()
 		_ = (*f.sockets).FetchSub(1)
 	}
-	c.SetReadTimeoutMs(7000)
-	c.SetWriteTimeoutMs(4000)
+	c.SetReadTimeout(time.Duration.FromMillis(7000))
+	c.SetWriteTimeout(time.Duration.FromMillis(4000))
 	let req = match ws.ReadRequest(c) {
 		.Err(_) => {
 			return
@@ -77,12 +77,23 @@ fun ServeOne(stream: net.TcpStream, f: ^Fleet, id: I64) {
 	Http(c, "404 Not Found", "text/plain", "Not Found", head)
 }
 
+fun Bind(address: String, port: I64) -> net.TcpListener ! String {
+	let addr = match net.SocketAddr.FromHostPort(address, port as U16) {
+		.Some(a) => a
+		.None => return .Err("invalid listen address")
+	}
+	match net.TcpListener.Listen(addr) {
+		.Ok(l) => .Ok(l)
+		.Err(e) => .Err(e.ToString())
+	}
+}
+
 fun Listen(address: String, port: I64, fallback: Bool) -> net.TcpListener ! String {
-	let result = net.TcpListener.Listen(address, port)
+	let result = Bind(address, port)
 	if fallback {
 		if let .Err(_) = result {
 			Println("Default port unavailable. Requesting a free port.")
-			return net.TcpListener.Listen(address, 0)
+			return Bind(address, 0)
 		}
 	}
 	result
@@ -97,7 +108,7 @@ pub fun Run(port: I64, lan: Bool, open: Bool, bots: I64, fallback: Bool) -> Unit
 	let key = host.Token()
 	if key == "" { return .Err("Operating system random generator unavailable.") }
 	Println("Lin Arena   /   0.1.2     Ctrl+C to stop")
-	let actual = listener.Port()
+	let actual = listener.Port() as I64
 	let f = Start(actual, lan, key, bots)
 	let home = "http://127.0.0.1:" + actual.ToString() + "/"
 	Println("  Play   " + home)
@@ -108,7 +119,10 @@ pub fun Run(port: I64, lan: Bool, open: Bool, bots: I64, fallback: Bool) -> Unit
 	}
 	var peer = 0
 	for {
-		let conn = try listener.Accept()
+		let conn = match listener.Accept() {
+			.Ok(s) => s
+			.Err(e) => return .Err(e.ToString())
+		}
 		if (*f.sockets).FetchAdd(1) >= 192 {
 			_ = (*f.sockets).FetchSub(1)
 			var busy = conn

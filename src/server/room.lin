@@ -53,7 +53,7 @@ struct Room {
 	revision: I64 = 0
 	names: String = ""
 	frame: String = ""
-	stats: stats.Metrics = stats.Metrics{}
+	stats: stats.Metrics = stats.Metrics.New()
 }
 
 fun Publish(r: ^Room) {

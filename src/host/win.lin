@@ -3,7 +3,6 @@
 
 import std.strings
 import std.encoding
-import std.ffi
 
 @Extern("BCryptGenRandom", lib: "bcrypt")
 fun Random(handle: I64, dest: *U8, length: I32, flags: I32) -> I32
@@ -20,7 +19,7 @@ fun Shell(hwnd: I64, op: I64, url: *U16, args: I64, dir: I64, show: I32) -> I64
 pub fun Token() -> String {
 	var raw = Array[U8, 24].Zero()
 	if Random(0, raw.AsPtr(), 24, 2) != 0 { return "" }
-	encoding.Base64UrlEncode(ffi.StringFromBytes(raw.AsPtr(), 24))
+	encoding.Base64UrlEncode(raw.AsSlice())
 }
 
 pub fun WorkingSet() -> I64 {

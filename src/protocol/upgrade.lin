@@ -63,33 +63,33 @@ pub fun AcceptKey(key: String) -> String {
 		h[3] = h[3] + d & 0xffffffff
 		h[4] = h[4] + e & 0xffffffff
 	}
-	let out = StringBuilder.New()
+	var out = Array[U8, 20].Zero()
 	for i in 0..5 {
 		for j in 0..4 {
-			out.AppendByte((h[i] >> 24 - j * 8 & 255) as U8)
+			out[i * 4 + j] = (h[i] >> 24 - j * 8 & 255) as U8
 		}
 	}
-	encoding.Base64Encode(out.Build())
+	encoding.Base64Encode(out.AsSlice())
 }
 
 fun Header(req: http.Request, name: String) -> String {
 	for k in req.headers.Keys() {
-		if k.ToLower() == name { return req.headers.Get(k) ?? "" }
+		if k.ToAsciiLower() == name { return req.headers.Get(k) ?? "" }
 	}
 	""
 }
 
 pub fun Upgrade(req: http.Request) -> String {
-	let host = Header(req, "host").ToLower()
-	let origin = Header(req, "origin").ToLower()
+	let host = Header(req, "host").ToAsciiLower()
+	let origin = Header(req, "origin").ToAsciiLower()
 	if host == "" || origin != "" && origin != "http://" + host && origin != "https://" + host && origin != "https://mogud.github.io" {
 		return ""
 	}
-	if req.method != "GET" || Header(req, "upgrade").ToLower() != "websocket" || Header(req, "sec-websocket-version") != "13" {
+	if req.method != "GET" || Header(req, "upgrade").ToAsciiLower() != "websocket" || Header(req, "sec-websocket-version") != "13" {
 		return ""
 	}
 	var ok = false
-	for token in Header(req, "connection").ToLower().Split(",") {
+	for token in Header(req, "connection").ToAsciiLower().Split(",") {
 		if token.Trim() == "upgrade" {
 			ok = true
 		}
@@ -98,7 +98,7 @@ pub fun Upgrade(req: http.Request) -> String {
 	if !ok || key.Len() != 24 { return "" }
 	match encoding.Base64Decode(key) {
 		.Ok(raw) => {
-			if raw.Len() != 16 || encoding.Base64Encode(raw) != key { return "" }
+			if raw.Len() != 16 || encoding.Base64Encode(raw.AsSlice()) != key { return "" }
 		}
 		.Err(_) => {
 			return ""

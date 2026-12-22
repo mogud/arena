@@ -2,17 +2,15 @@
 @file:Unsafe
 
 import src.game
-import std.alloc
-import std.ffi
 import std.fs
 
 pub fun Main() -> I64 {
 	let w = game.New(54321)
 	_ = game.Join(w, 1, false)
 	_ = game.Bots(w, 8)
-	let buffer = alloc.Alloc[U8](game.SIZE)
-	defer {
-		alloc.Free(buffer)
+	let buffer: List[U8] = []
+	for _ in 0..game.SIZE {
+		buffer.Push(0u8)
 	}
 	var file = match fs.File.Create(".lin/tmp/native.frames") {
 		.Ok(f) => f
@@ -31,8 +29,10 @@ pub fun Main() -> I64 {
 			seq: i + 1
 		})
 		game.Step(w)
-		game.Pack(w, buffer)
-		if let .Err(_) = file.WriteString(ffi.StringFromBytes(buffer, game.SIZE)) {
+		fixed (buffer) {
+			game.Pack(w, buffer.AsPtr())
+		}
+		if let .Err(_) = file.Write(buffer.AsSlice()) {
 			return 2
 		}
 	}

@@ -2,7 +2,7 @@
 import core.embed
 
 @Embed("site")
-const PUBLIC: embed.FS
+const PUBLIC: embed.Fs
 
 pub fun Asset(path: String) -> String {
 	if let .Some(data) = PUBLIC.Get(path) {

@@ -4,27 +4,45 @@ import std.net
 import std.strings
 import std.http
 
+fun RecvChunk(conn: net.TcpStream, max: I64) -> String ! String {
+	var c = conn
+	let buf: List[U8] = []
+	let n = match c.Read(buf, max) {
+		.Ok(k) => k
+		.Err(e) => return .Err(e.ToString())
+	}
+	if n == 0 { return .Ok("") }
+	let out = StringBuilder.New()
+	for i in 0..n {
+		out.AppendByte(buf[i])
+	}
+	.Ok(out.Build())
+}
+
 pub fun ReadRequest(conn: net.TcpStream) -> http.Request ! String {
 	var wire = ""
 	for wire.Len() < 16384 {
-		let part = try conn.Recv(4096)
+		let part = try RecvChunk(conn, 4096)
 		if part == "" { return .Err("closed") }
 		wire += part
-		let end = wire.IndexOf("\r\n\r\n")
-		if end >= 0 {
+		if let .Some(end) = wire.IndexOf("\r\n\r\n") {
 			if end > 16380 || !wire.Slice(0, end).IsValidUtf8() {
 				return .Err("bad request")
 			}
-			return http.ParseRequest(wire)
+			return match http.ParseRequest(wire) {
+				.Ok(req) => .Ok(req)
+				.Err(e) => .Err(e.message)
+			}
 		}
 	}
 	.Err("header too large")
 }
 
 pub fun Write(conn: net.TcpStream, wire: String) -> Bool {
+	var c = conn
 	var offset = 0
 	for offset < wire.Len() {
-		match conn.Send(wire.Slice(offset, wire.Len())) {
+		match c.Write(wire.Slice(offset, wire.Len()).Bytes()) {
 			.Ok(n) => {
 				if n < 1 { return false }
 				offset += n
@@ -65,7 +83,7 @@ pub struct Reader {
 def Reader {
 	fun Need(var self, conn: net.TcpStream, n: I64) -> Unit ! String {
 		for self.rest.Len() < n {
-			let more = try conn.Recv(2048)
+			let more = try RecvChunk(conn, 2048)
 			if more == "" { return .Err("closed") }
 			self.rest += more
 		}

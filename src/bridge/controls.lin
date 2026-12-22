@@ -39,7 +39,7 @@ pub fun Filter(previous: F64, sample: F64, dt: F64, response: F64) -> F64 {
 pub fun CameraZoom(width: F64, height: F64, speed: F64, overview: I32) -> F64 {
 	let short = math.Min(width, height)
 	if overview != 0 { return math.Max(0.08, (short - 92.0) / 2680.0) }
-	let scale = math.Clamp(short / if width < 700.0 { 620.0 } else { 890.0 }, 0.52, 1.22)
+	let scale = math.Clamp(short / (if width < 700.0 { 620.0 } else { 890.0 }), 0.52, 1.22)
 	scale * (1.0 - math.Clamp((speed - 330.0) / 325.0, 0.0, 1.0) * 0.15)
 }
 

@@ -3,7 +3,6 @@
 @file:Unsafe
 
 import std.strings
-import std.ffi
 import std.time
 import src.host
 
@@ -55,6 +54,10 @@ pub struct Metrics {
 }
 
 def Metrics {
+	pub fun New() -> Metrics {
+		Metrics{}
+	}
+
 	pub fun Sample(var self, dt: I64, now: I64) {
 		if self.started == 0 {
 			self.started = now

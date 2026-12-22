@@ -2,7 +2,6 @@
 @file:Unsafe
 
 import std.encoding
-import std.ffi
 import std.strings
 import std.fs
 
@@ -12,7 +11,7 @@ fun Random(dest: *U8, length: I64, flags: I32) -> I64
 pub fun Token() -> String {
 	var raw = Array[U8, 24].Zero()
 	if Random(raw.AsPtr(), 24, 0) != 24 { return "" }
-	encoding.Base64UrlEncode(ffi.StringFromBytes(raw.AsPtr(), 24))
+	encoding.Base64UrlEncode(raw.AsSlice())
 }
 
 pub fun WorkingSet() -> I64 {
