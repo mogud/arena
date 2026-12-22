@@ -15,17 +15,11 @@ pub fun Token() -> String {
 }
 
 pub fun WorkingSet() -> I64 {
-	if let .Ok(handle) = fs.File.Open("/proc/self/status") {
-		var file = handle
-		defer {
-			file.Close()
-		}
-		if let .Ok(body) = file.ReadAll() {
-			for line in body.Split("\n") {
-				if line.StartsWith("VmRSS:") {
-					let parts = line.Slice(6, line.Len()).Trim().Split(" ")
-					return (I64.Parse(parts[0]) ?? 0) * 1024
-				}
+	if let .Ok(body) = fs.ReadText("/proc/self/status") {
+		for line in body.Split("\n") {
+			if line.StartsWith("VmRSS:") {
+				let parts = line.Slice(6, line.Len()).Trim().Split(" ")
+				return (I64.Parse(parts[0]) ?? 0) * 1024
 			}
 		}
 	}
