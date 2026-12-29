@@ -6,22 +6,36 @@ import src.host
 import web
 
 fun Http(c: net.TcpStream, code: String, mime: String, body: String, head: Bool) {
-	let header = "HTTP/1.1 " + code + "\r\nContent-Type: " + mime + "\r\nContent-Length: " + body.Len().ToString() + "\r\nConnection: close\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\n\r\n"
+	let header = "HTTP/1.1 " + code + "\r\nContent-Type: " + mime + "\r\nContent-Length: " +
+		body.Len().ToString() +
+		"\r\nConnection: close\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\n\r\n"
 	if ws.Write(c, header) && !head && body != "" {
 		_ = ws.Write(c, body)
 	}
 }
 
 fun Mime(path: String) -> String {
-	if path.EndsWith(".html") { return "text/html; charset=utf-8" }
+	if path.EndsWith(".html") {
+		return "text/html; charset=utf-8"
+	}
 	if path.EndsWith(".mjs") || path.EndsWith(".js") {
 		return "text/javascript; charset=utf-8"
 	}
-	if path.EndsWith(".css") { return "text/css; charset=utf-8" }
-	if path.EndsWith(".wasm") { return "application/wasm" }
-	if path.EndsWith(".svg") { return "image/svg+xml" }
-	if path.EndsWith(".png") { return "image/png" }
-	if path.EndsWith(".woff2") { return "font/woff2" }
+	if path.EndsWith(".css") {
+		return "text/css; charset=utf-8"
+	}
+	if path.EndsWith(".wasm") {
+		return "application/wasm"
+	}
+	if path.EndsWith(".svg") {
+		return "image/svg+xml"
+	}
+	if path.EndsWith(".png") {
+		return "image/png"
+	}
+	if path.EndsWith(".woff2") {
+		return "font/woff2"
+	}
 	""
 }
 
@@ -61,12 +75,16 @@ fun ServeOne(stream: net.TcpStream, f: ^Fleet, id: I64) {
 		return
 	}
 	if path.StartsWith("/") && !path.Contains("..") {
-		let file = if path == "/" { "index.html" } else { path.Slice(1, path.Len()) }
+		let file = if path == "/" {
+			"index.html"
+		} else {
+			path.Slice(1, path.Len())
+		}
 		let mime = Mime(file)
 		if mime != "" {
 			var asset = web.Asset(file)
 			if file == "index.html" {
-				asset = asset.Replace("data-host=\"pages\"", "data-host=\"native\"")
+				asset = asset.Replace(#"data-host="pages""#, #"data-host="native""#)
 			}
 			if asset != "" {
 				Http(c, "200 OK", mime, asset, head)
@@ -106,7 +124,9 @@ pub fun Run(port: I64, lan: Bool, open: Bool, bots: I64, fallback: Bool) -> Unit
 		listener.Close()
 	}
 	let key = host.Token()
-	if key == "" { return .Err("Operating system random generator unavailable.") }
+	if key == "" {
+		return .Err("Operating system random generator unavailable.")
+	}
 	Println("Lin Arena   /   0.1.2     Ctrl+C to stop")
 	let actual = listener.Port() as I64
 	let f = Start(actual, lan, key, bots)

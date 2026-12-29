@@ -5,11 +5,13 @@ import std.http
 import std.strings
 
 fun Rot(x: I64, n: I64) -> I64 {
-	(x << n | x >> 32 - n) & 0xffffffff
+	((x << n) | (x >> (32 - n))) & 0xffffffff
 }
 
 pub fun AcceptKey(key: String) -> String {
-	if key.Len() != 24 { return "" }
+	if key.Len() != 24 {
+		return ""
+	}
 	let msg = key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 	var words = Array[I64, 80].Zero()
 	var h = Array[I64, 5].Zero()
@@ -24,7 +26,7 @@ pub fun AcceptKey(key: String) -> String {
 		}
 		if block == 0 {
 			for i in 0..60 {
-				words[i / 4] = words[i / 4] << 8 | msg.ByteAt(i) as I64
+				words[i / 4] = (words[i / 4] << 8) | (msg.ByteAt(i) as I64)
 			}
 			words[15] = 0x80000000
 		} else {
@@ -42,12 +44,12 @@ pub fun AcceptKey(key: String) -> String {
 			var f = b ^ c ^ d
 			var k = 0xca62c1d6
 			if i < 20 {
-				f = b & c | (b ^ 0xffffffff) & d
+				f = (b & c) | ((b ^ 0xffffffff) & d)
 				k = 0x5a827999
 			} else if i < 40 {
 				k = 0x6ed9eba1
 			} else if i < 60 {
-				f = b & c | b & d | c & d
+				f = (b & c) | (b & d) | (c & d)
 				k = 0x8f1bbcdc
 			}
 			let next = Rot(a, 5) + f + e + k + words[i] & 0xffffffff
@@ -66,7 +68,7 @@ pub fun AcceptKey(key: String) -> String {
 	var out = Array[U8, 20].Zero()
 	for i in 0..5 {
 		for j in 0..4 {
-			out[i * 4 + j] = (h[i] >> 24 - j * 8 & 255) as U8
+			out[i * 4 + j] = ((h[i] >> (24 - j * 8)) & 255) as U8
 		}
 	}
 	encoding.Base64Encode(out.AsSlice())
@@ -74,7 +76,9 @@ pub fun AcceptKey(key: String) -> String {
 
 fun Header(req: http.Request, name: String) -> String {
 	for k in req.headers.Keys() {
-		if k.ToAsciiLower() == name { return req.headers.Get(k) ?? "" }
+		if k.ToAsciiLower() == name {
+			return req.headers.Get(k) ?? ""
+		}
 	}
 	""
 }
@@ -82,10 +86,13 @@ fun Header(req: http.Request, name: String) -> String {
 pub fun Upgrade(req: http.Request) -> String {
 	let host = Header(req, "host").ToAsciiLower()
 	let origin = Header(req, "origin").ToAsciiLower()
-	if host == "" || origin != "" && origin != "http://" + host && origin != "https://" + host && origin != "https://mogud.github.io" {
+	if host == "" ||
+			(origin != "" && origin != "http://" + host && origin != "https://" + host &&
+			origin != "https://mogud.github.io") {
 		return ""
 	}
-	if req.method != "GET" || Header(req, "upgrade").ToAsciiLower() != "websocket" || Header(req, "sec-websocket-version") != "13" {
+	if req.method != "GET" || Header(req, "upgrade").ToAsciiLower() != "websocket" ||
+			Header(req, "sec-websocket-version") != "13" {
 		return ""
 	}
 	var ok = false
@@ -95,14 +102,19 @@ pub fun Upgrade(req: http.Request) -> String {
 		}
 	}
 	let key = Header(req, "sec-websocket-key")
-	if !ok || key.Len() != 24 { return "" }
+	if !ok || key.Len() != 24 {
+		return ""
+	}
 	match encoding.Base64Decode(key) {
 		.Ok(raw) => {
-			if raw.Len() != 16 || encoding.Base64Encode(raw.AsSlice()) != key { return "" }
+			if raw.Len() != 16 || encoding.Base64Encode(raw.AsSlice()) != key {
+				return ""
+			}
 		}
 		.Err(_) => {
 			return ""
 		}
 	}
-	"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " + AcceptKey(key) + "\r\n\r\n"
+	"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " +
+		AcceptKey(key) + "\r\n\r\n"
 }

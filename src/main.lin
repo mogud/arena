@@ -28,7 +28,7 @@ pub fun Main() -> I64 {
 		}
 		if option == "--port" && i < args.Len() {
 			explicitPort = true
-			port = I64.Parse(args[i]) ?? -1
+			port = I64.Parse(args[i].Trim()) ?? -1
 			if port < 0 || port > 65535 {
 				Println("Invalid TCP port")
 				return 2
@@ -37,7 +37,7 @@ pub fun Main() -> I64 {
 			continue
 		}
 		if option == "--bots" && i < args.Len() {
-			bots = I64.Parse(args[i]) ?? -1
+			bots = I64.Parse(args[i].Trim()) ?? -1
 			if bots < 0 || bots > 16 {
 				Println("Bot count must be 0..16")
 				return 2

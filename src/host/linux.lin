@@ -9,8 +9,10 @@ import std.fs
 fun Random(dest: *U8, length: I64, flags: I32) -> I64
 
 pub fun Token() -> String {
-	var raw = Array[U8, 24].Zero()
-	if Random(raw.AsPtr(), 24, 0) != 24 { return "" }
+	let raw = Array[U8, 24].Zero()
+	if Random(raw.AsPtr(), 24, 0) != 24 {
+		return ""
+	}
 	encoding.Base64UrlEncode(raw.AsSlice())
 }
 

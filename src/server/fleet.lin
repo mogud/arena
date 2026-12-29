@@ -74,11 +74,11 @@ internal fun Ask(q: Channel[Command], cmd: Command) -> Reply {
 internal fun State(f: ^Fleet) -> String {
 	let b = StringBuilder.New()
 	b.Append(stats.Overview(f.started, (*f.clients).Load()))
-	b.Append(",\"lan\":")
+	b.Append(#","lan":"#)
 	b.AppendBool(f.lan)
-	b.Append(",\"port\":")
+	b.Append(#","port":"#)
 	b.AppendI64(f.port)
-	b.Append(",\"links\":[" + f.links + "],\"rooms\":[")
+	b.Append(#","links":["# + f.links + #"],"rooms":["#)
 	let answer = Channel[Reply].New(1)
 	for i in 0..ROOMS {
 		if i > 0 {

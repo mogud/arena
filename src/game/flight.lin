@@ -34,7 +34,11 @@ pub fun Fly(ship: Ship) -> Ship {
 		p.vx *= 0.94
 		p.vy *= 0.94
 	} else {
-		let cruise = if p.bot { 248.0 + (p.id % 4) as F64 * 16.0 } else { 365.0 }
+		let cruise = if p.bot {
+			248.0 + (p.id % 4) as F64 * 16.0
+		} else {
+			365.0
+		}
 		let speed = if p.fast { cruise * 1.72 } else { cruise }
 		let gain = speed / math.Max(100.0, strength)
 		let response = if strength < 2.0 { 0.25 } else { 0.205 }
@@ -99,7 +103,9 @@ pub fun Bump(w: ^World, ship: Ship) -> Ship {
 		let dy = p.y - a.y
 		let d2 = dx * dx + dy * dy
 		let rr = a.r + 16.0
-		if d2 >= rr * rr { continue }
+		if d2 >= rr * rr {
+			continue
+		}
 		let d = math.Sqrt(d2)
 		let nx = if d < 0.001 { 1.0 } else { dx / d }
 		let ny = if d < 0.001 { 0.0 } else { dy / d }
@@ -124,11 +130,15 @@ fun Separate(w: ^World, slot: I64) {
 	var p = w.ships[slot]
 	for i in 0..slot {
 		var q = w.ships[i]
-		if q.id == 0 || q.away { continue }
+		if q.id == 0 || q.away {
+			continue
+		}
 		let dx = p.x - q.x
 		let dy = p.y - q.y
 		let d2 = dx * dx + dy * dy
-		if d2 >= 1444.0 { continue }
+		if d2 >= 1444.0 {
+			continue
+		}
 		let d = math.Sqrt(d2)
 		let nx = if d < 0.01 { 1.0 } else { dx / d }
 		let ny = if d < 0.01 { 0.0 } else { dy / d }
@@ -160,7 +170,9 @@ fun Collect(w: ^World, slot: I64) {
 		let g = w.gems[j]
 		let x = g.x - p.x
 		let y = g.y - p.y
-		if x * x + y * y > reach * reach { continue }
+		if x * x + y * y > reach * reach {
+			continue
+		}
 		p.combo = math.MinI64(9, p.combo + 1)
 		p.best = math.MaxI64(p.combo, p.best)
 		p.chain = 84
@@ -192,7 +204,9 @@ pub fun Step(w: ^World) {
 	Drift(w)
 	for i in 0..LIMIT {
 		var p = w.ships[i]
-		if p.id == 0 || p.away { continue }
+		if p.id == 0 || p.away {
+			continue
+		}
 		let think = if w.difficulty == 0 {
 			16
 		} else if w.difficulty == 1 {

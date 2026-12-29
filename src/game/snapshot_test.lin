@@ -1,7 +1,7 @@
 @file:Unsafe
 
 import std.testing
-import std.alloc
+import core.alloc
 
 @Test
 fun TestSnapshot(t: ^testing.Test) {

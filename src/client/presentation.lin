@@ -15,8 +15,10 @@ fun Rank(c: ^Client, slot: I64) -> I64 {
 	var ahead = 0
 	for j in 0..game.LIMIT {
 		let other = c.w.ships[j]
-		if other.id == 0 { continue }
-		if other.points > points || other.points == points && j < slot {
+		if other.id == 0 {
+			continue
+		}
+		if other.points > points || (other.points == points && j < slot) {
 			ahead += 1
 		}
 	}
@@ -108,7 +110,11 @@ pub fun Sample(mode: I32, me: I32, x: I32, y: I32, boost: I32, dt: F64, latency:
 		b[3] = math.Ceil(math.Max(0.0, (game.DURATION - w.tick) as F64 / 30.0))
 		b[4] = 0.0
 		b[5] = game.RADIUS
-		b[6] = if w.tick >= game.DURATION { math.Ceil((game.DURATION + game.REST - w.tick) as F64 / 30.0) } else { 0.0 }
+		b[6] = if w.tick >= game.DURATION {
+			math.Ceil((game.DURATION + game.REST - w.tick) as F64 / 30.0)
+		} else {
+			0.0
+		}
 		b[7] = math.Ceil((690 - w.tick % 900) as F64 / 30.0)
 		let input = game.Input{ x: x as I64; y: y as I64; boost: boost > 0 }
 		for i in 0..game.LIMIT {

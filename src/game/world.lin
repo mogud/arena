@@ -75,7 +75,9 @@ fun ClearOfRocks(w: ^World, x: F64, y: F64, margin: F64, count: I64) -> Bool {
 		let a = w.rocks[i]
 		let dx = a.x - x
 		let dy = a.y - y
-		if dx * dx + dy * dy < (a.r + margin) * (a.r + margin) { return false }
+		if dx * dx + dy * dy < (a.r + margin) * (a.r + margin) {
+			return false
+		}
 	}
 	true
 }
@@ -92,7 +94,9 @@ fun Scatter(w: ^World, slot: I64) {
 			var clear = true
 			for i in 0..LIMIT {
 				let p = w.ships[i]
-				if p.id == 0 { continue }
+				if p.id == 0 {
+					continue
+				}
 				let dx = p.x - x
 				let dy = p.y - y
 				if dx * dx + dy * dy < 8100.0 {
@@ -100,7 +104,9 @@ fun Scatter(w: ^World, slot: I64) {
 					break
 				}
 			}
-			if !clear { continue }
+			if !clear {
+				continue
+			}
 		}
 		g.x = x
 		g.y = y
@@ -123,8 +129,12 @@ fun Terrain(w: ^World) {
 		for attempt in 0..128 {
 			let x = (Roll(w, 2280) - 1140) as F64
 			let y = (Roll(w, 2280) - 1140) as F64
-			if x * x + y * y > 1140.0 * 1140.0 || x * x + y * y < 180.0 * 180.0 { continue }
-			if attempt < 90 && !ClearOfRocks(w, x, y, r + 145.0, i) { continue }
+			if x * x + y * y > 1140.0 * 1140.0 || x * x + y * y < 180.0 * 180.0 {
+				continue
+			}
+			if attempt < 90 && !ClearOfRocks(w, x, y, r + 145.0, i) {
+				continue
+			}
 			a.x = x
 			a.y = y
 			break
@@ -187,9 +197,15 @@ pub fun Join(w: ^World, color: I64, bot: Bool) -> I64 {
 			slot = i
 		}
 	}
-	if slot < 0 { return -1 }
+	if slot < 0 {
+		return -1
+	}
 	w.nextId = w.nextId % 65535 + 1
-	let paint = if bot { (slot + w.round) % 6 } else { math.ClampI64(color, 0, 5) }
+	let paint = if bot {
+		(slot + w.round) % 6
+	} else {
+		math.ClampI64(color, 0, 5)
+	}
 	Place(w, slot, Ship{ id: w.nextId; color: paint; bot: bot })
 	slot
 }
@@ -213,7 +229,9 @@ pub fun Bots(w: ^World, desired: I64) -> I64 {
 		}
 	}
 	for n < desired {
-		if Join(w, 0, true) < 0 { break }
+		if Join(w, 0, true) < 0 {
+			break
+		}
 		n += 1
 	}
 	n
@@ -237,7 +255,9 @@ pub fun Reset(w: ^World) {
 }
 
 pub fun SetInput(w: ^World, slot: I64, input: Input) {
-	if slot < 0 || slot >= LIMIT { return }
+	if slot < 0 || slot >= LIMIT {
+		return
+	}
 	w.ships[slot].input = Input{
 		x: math.ClampI64(input.x, -100, 100)
 		y: math.ClampI64(input.y, -100, 100)

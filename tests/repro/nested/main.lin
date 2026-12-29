@@ -13,12 +13,8 @@ pub fun Actual() -> I64 {
 }
 
 pub fun Main() -> I64 {
-	Println(I64ToString(Control()))
+	Println(Control().ToString())
 	let value = Actual()
-	Println(I64ToString(value))
-	if value == 3 {
-		0
-	} else {
-		1
-	}
+	Println(value.ToString())
+	if value == 3 { 0 } else { 1 }
 }

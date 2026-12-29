@@ -12,7 +12,7 @@ pub const SIZE: I64 = 1008
 
 fun Put(b: *U8, i: I64, x: I64) {
 	b[i] = (x & 255) as U8
-	b[i + 1] = (x >> 8 & 255) as U8
+	b[i + 1] = ((x >> 8) & 255) as U8
 }
 
 fun Get(b: *U8, i: I64) -> I64 {
@@ -90,11 +90,15 @@ pub unsafe fun Valid(b: *U8) -> Bool {
 	}
 	for i in 0..STONES {
 		let r = Get(b, ROCKS_AT + i * 6 + 4)
-		if r < 1 || r > 128 { return false }
+		if r < 1 || r > 128 {
+			return false
+		}
 	}
 	for i in 0..GEMS {
 		let k = b[GEMS_AT + i * 5 + 4]
-		if k < 1 as U8 || k > 3 as U8 { return false }
+		if k < 1 as U8 || k > 3 as U8 {
+			return false
+		}
 	}
 	true
 }
@@ -107,10 +111,10 @@ pub unsafe fun Unpack(w: ^World, b: *U8) {
 		let flags = b[off] as I64
 		w.ships[i] = Ship{
 			id: Get(b, off + 2)
-			bot: flags & 1 != 0
-			away: flags & 2 != 0
-			fast: flags & 4 != 0
-			locked: flags & 8 != 0
+			bot: (flags & 1) != 0
+			away: (flags & 2) != 0
+			fast: (flags & 4) != 0
+			locked: (flags & 8) != 0
 			color: b[off + 1] as I64
 			x: Decode(Get(b, off + 4))
 			y: Decode(Get(b, off + 6))

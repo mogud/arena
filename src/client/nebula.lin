@@ -2,7 +2,7 @@
 //! across desktop and phone sizes; steady-state animation allocates no pixels.
 @file:Unsafe
 
-import std.alloc
+import core.alloc
 import core.math
 
 const W: I64 = 896

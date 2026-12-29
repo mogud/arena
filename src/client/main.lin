@@ -2,7 +2,7 @@
 //! switching from a live match to a replay and back to a practice round.
 @file:Unsafe
 
-import std.alloc
+import core.alloc
 import src.game
 
 internal struct Client {
@@ -101,7 +101,9 @@ pub fun Capture() {
 @Export("Receive")
 pub fun Receive(jump: I32) -> I32 {
 	if let .Some(c) = active {
-		if !game.Valid(c.wire) { return 0 }
+		if !game.Valid(c.wire) {
+			return 0
+		}
 		game.Unpack(c.w, c.wire)
 		c.age = 0.0
 		if jump != 0 {

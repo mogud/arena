@@ -11,7 +11,9 @@ fun RecvChunk(conn: net.TcpStream, max: I64) -> String ! String {
 		.Ok(k) => k
 		.Err(e) => return .Err(e.ToString())
 	}
-	if n == 0 { return .Ok("") }
+	if n == 0 {
+		return .Ok("")
+	}
 	let out = StringBuilder.New()
 	for i in 0..n {
 		out.AppendByte(buf[i])
@@ -23,7 +25,9 @@ pub fun ReadRequest(conn: net.TcpStream) -> http.Request ! String {
 	var wire = ""
 	for wire.Len() < 16384 {
 		let part = try RecvChunk(conn, 4096)
-		if part == "" { return .Err("closed") }
+		if part == "" {
+			return .Err("closed")
+		}
 		wire += part
 		if let .Some(end) = wire.IndexOf("\r\n\r\n") {
 			if end > 16380 || !wire.Slice(0, end).IsValidUtf8() {
@@ -44,7 +48,9 @@ pub fun Write(conn: net.TcpStream, wire: String) -> Bool {
 	for offset < wire.Len() {
 		match c.Write(wire.Slice(offset, wire.Len()).Bytes()) {
 			.Ok(n) => {
-				if n < 1 { return false }
+				if n < 1 {
+					return false
+				}
 				offset += n
 			}
 			.Err(_) => {
@@ -57,7 +63,9 @@ pub fun Write(conn: net.TcpStream, wire: String) -> Bool {
 
 pub fun Frame(kind: I64, data: String) -> String {
 	let n = data.Len()
-	if n > 65535 { return "" }
+	if n > 65535 {
+		return ""
+	}
 	let out = StringBuilder.New()
 	out.AppendByte((128 + kind) as U8)
 	if n < 126 {
@@ -84,7 +92,9 @@ def Reader {
 	fun Need(var self, conn: net.TcpStream, n: I64) -> Unit ! String {
 		for self.rest.Len() < n {
 			let more = try RecvChunk(conn, 2048)
-			if more == "" { return .Err("closed") }
+			if more == "" {
+				return .Err("closed")
+			}
 			self.rest += more
 		}
 		.Ok(.())
@@ -101,7 +111,7 @@ def Reader {
 			let kind = b & 15
 			let fin = b >= 128
 			var n = m & 127
-			if b & 112 != 0 || m < 128 || kind >= 8 && (!fin || n > 125) || n == 127 {
+			if (b & 112) != 0 || m < 128 || (kind >= 8 && (!fin || n > 125)) || n == 127 {
 				return .Err("protocol")
 			}
 			var off = 2
@@ -109,9 +119,13 @@ def Reader {
 				try self.Need(conn, 4)
 				off = 4
 				n = self.rest.ByteAt(2) as I64 * 256 + self.rest.ByteAt(3) as I64
-				if n < 126 { return .Err("protocol") }
+				if n < 126 {
+					return .Err("protocol")
+				}
 			}
-			if n > 1024 { return .Err("limit") }
+			if n > 1024 {
+				return .Err("limit")
+			}
 			try self.Need(conn, off + 4 + n)
 			let out = StringBuilder.New()
 			for i in 0..n {
@@ -120,34 +134,51 @@ def Reader {
 			let part = out.Build()
 			self.rest = self.rest.Slice(off + 4 + n, self.rest.Len())
 			fragments += 1
-			if fragments > 32 { return .Err("limit") }
+			if fragments > 32 {
+				return .Err("limit")
+			}
 			if kind == 8 {
-				if n == 1 { return .Err("protocol") }
+				if n == 1 {
+					return .Err("protocol")
+				}
 				if n >= 2 {
 					let code = 256 * part.ByteAt(0) as I64 + part.ByteAt(1) as I64
-					if code < 1000 || code == 1004 || code == 1005 || code == 1006 || code > 1014 && code < 3000 || code >= 5000 {
+					if code < 1000 || code == 1004 || code == 1005 || code == 1006 ||
+							(code > 1014 && code < 3000) || code >= 5000 {
 						return .Err("protocol")
 					}
-					if !part.Slice(2, n).IsValidUtf8() { return .Err("utf8") }
+					if !part.Slice(2, n).IsValidUtf8() {
+						return .Err("utf8")
+					}
 				}
 				_ = Write(conn, Frame(8, part))
 				return .Err("closed")
 			}
 			if kind == 9 {
-				if !Write(conn, Frame(10, part)) { return .Err("closed") }
+				if !Write(conn, Frame(10, part)) {
+					return .Err("closed")
+				}
 				continue
 			}
-			if kind == 10 { continue }
+			if kind == 10 {
+				continue
+			}
 			if kind == 1 || kind == 2 {
-				if start != 0 { return .Err("protocol") }
+				if start != 0 {
+					return .Err("protocol")
+				}
 				start = kind
 			} else if kind != 0 || start == 0 {
 				return .Err("protocol")
 			}
 			assembled += part
-			if assembled.Len() > 1024 { return .Err("limit") }
+			if assembled.Len() > 1024 {
+				return .Err("limit")
+			}
 			if fin {
-				if start == 1 && !assembled.IsValidUtf8() { return .Err("utf8") }
+				if start == 1 && !assembled.IsValidUtf8() {
+					return .Err("utf8")
+				}
 				return .Ok(Packet{ kind: start; data: assembled })
 			}
 		}
@@ -156,7 +187,9 @@ def Reader {
 }
 
 pub fun End(conn: net.TcpStream, reason: String) {
-	if reason == "closed" { return }
+	if reason == "closed" {
+		return
+	}
 	let code = match reason {
 		"limit" => 1009
 		"utf8" => 1007

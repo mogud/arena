@@ -51,7 +51,11 @@ fun Steer(w: ^World, ship: Ship) -> Ship {
 	} else {
 		100.0
 	}
-	let wobble = if w.difficulty < 2 { math.Sin((w.tick + p.id * 53) as F64 * 0.06) * (2 - w.difficulty) as F64 * 0.13 } else { 0.0 }
+	let wobble = if w.difficulty < 2 {
+		math.Sin((w.tick + p.id * 53) as F64 * 0.06) * (2 - w.difficulty) as F64 * 0.13
+	} else {
+		0.0
+	}
 	let aim = dx
 	dx -= dy * wobble
 	dy += aim * wobble

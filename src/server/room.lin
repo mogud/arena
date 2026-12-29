@@ -1,7 +1,7 @@
 //! A room is an actor. All world mutations, including reconnect and
 //! administration, are serialized here. Snapshot strings are immutable.
 import std.ffi
-import std.alloc
+import core.alloc
 import std.time
 import std.strings
 import src.game
@@ -102,21 +102,21 @@ fun Tick(r: ^Room, now: I64) {
 
 fun Status(r: ^Room) -> String {
 	let s = StringBuilder.New()
-	s.Append("{\"players\":")
+	s.Append(#"{"players":"#)
 	s.AppendI64(r.players)
-	s.Append(",\"watchers\":")
+	s.Append(#","watchers":"#)
 	s.AppendI64(r.watchers)
-	s.Append(",\"reserved\":")
+	s.Append(#","reserved":"#)
 	s.AppendI64(r.reserved)
-	s.Append(",\"bots\":")
+	s.Append(#","bots":"#)
 	s.AppendI64(r.bots)
-	s.Append(",\"desired\":")
+	s.Append(#","desired":"#)
 	s.AppendI64(r.desired)
-	s.Append(",\"level\":")
+	s.Append(#","level":"#)
 	s.AppendI64(r.w.difficulty)
-	s.Append(",\"round\":")
+	s.Append(#","round":"#)
 	s.AppendI64(r.w.round)
-	s.Append(",\"tick\":")
+	s.Append(#","tick":"#)
 	s.AppendI64(r.w.tick)
 	s.Append(r.stats.Format())
 	s.Append("}")
@@ -124,7 +124,11 @@ fun Status(r: ^Room) -> String {
 }
 
 fun Snapshot(r: ^Room, cmd: Command, slot: I64) -> Reply {
-	let names = if cmd.revision == r.revision { "" } else { r.names }
+	let names = if cmd.revision == r.revision {
+		""
+	} else {
+		r.names
+	}
 	r.stats.Snapshot(r.frame.Len() + names.Len())
 	Reply{
 		frame: r.frame
@@ -136,7 +140,9 @@ fun Snapshot(r: ^Room, cmd: Command, slot: I64) -> Reply {
 
 fun Join(r: ^Room, cmd: Command) -> Reply {
 	if cmd.kind == "watch" {
-		if r.watchers >= 32 { return Reply{ text: "error|full" } }
+		if r.watchers >= 32 {
+			return Reply{ text: "error|full" }
+		}
 		r.watchers += 1
 		Publish(r)
 		var answer = Snapshot(r, cmd, -1)
@@ -156,14 +162,18 @@ fun Join(r: ^Room, cmd: Command) -> Reply {
 				break
 			}
 		}
-		if slot < 0 { return Reply{ text: "error|expired" } }
+		if slot < 0 {
+			return Reply{ text: "error|expired" }
+		}
 	} else {
 		// A first pilot sees a complete match instead of joining idle bots late.
 		if r.players + r.reserved + r.watchers == 0 {
 			game.Reset(r.w)
 		}
 		slot = game.Join(r.w, cmd.value, false)
-		if slot < 0 { return Reply{ text: "error|full" } }
+		if slot < 0 {
+			return Reply{ text: "error|full" }
+		}
 	}
 	r.players += 1
 	r.seats[slot] = Seat{
@@ -182,8 +192,12 @@ fun Join(r: ^Room, cmd: Command) -> Reply {
 }
 
 fun Handle(r: ^Room, cmd: Command) -> Reply {
-	if cmd.kind == "status" { return Reply{ text: Status(r) } }
-	if cmd.kind == "join" || cmd.kind == "watch" { return Join(r, cmd) }
+	if cmd.kind == "status" {
+		return Reply{ text: Status(r) }
+	}
+	if cmd.kind == "join" || cmd.kind == "watch" {
+		return Join(r, cmd)
+	}
 	if cmd.kind == "bots" {
 		r.desired = cmd.value
 		Roster(r)

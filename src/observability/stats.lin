@@ -2,18 +2,16 @@
 //! collection counts from changes in the gauge.
 @file:Unsafe
 
+import std.runtime
 import std.strings
 import std.time
 import src.host
-
-@Extern("lin_gc_live_objects")
-fun Live() -> I64
 
 @Extern("lin_sched_dump_tasks")
 fun Dump(buffer: *U8, length: I64) -> I64
 
 fun Tasks() -> I64 {
-	var lines = Array[U8, 16384].Zero()
+	let lines = Array[U8, 16384].Zero()
 	let used = Dump(lines.AsPtr(), 16384)
 	var n = 0
 	for i in 0..used {
@@ -26,15 +24,15 @@ fun Tasks() -> I64 {
 
 pub fun Overview(started: I64, connections: I64) -> String {
 	let s = StringBuilder.New()
-	s.Append("{\"protocol\":1,\"up\":")
+	s.Append(#"{"protocol":1,"up":"#)
 	s.AppendI64(time.ElapsedNanos(started) / 1000000000)
-	s.Append(",\"clients\":")
+	s.Append(#","clients":"#)
 	s.AppendI64(connections)
-	s.Append(",\"tasks\":")
+	s.Append(#","tasks":"#)
 	s.AppendI64(Tasks())
-	s.Append(",\"objects\":")
-	s.AppendI64(Live())
-	s.Append(",\"rss\":")
+	s.Append(#","objects":"#)
+	s.AppendI64(runtime.ReadGcStats().liveCount)
+	s.Append(#","rss":"#)
 	s.AppendI64(host.WorkingSet())
 	s.Build()
 }
@@ -89,6 +87,8 @@ def Metrics {
 	}
 
 	pub fun Format(self) -> String {
-		",\"hz\":" + self.hz.ToString() + ",\"meanUs\":" + self.meanUs.ToString() + ",\"peakUs\":" + self.peakUs.ToString() + ",\"qps\":" + self.qps.ToString() + ",\"bps\":" + self.bps.ToString()
+		#","hz":"# + self.hz.ToString() + #","meanUs":"# + self.meanUs.ToString() +
+			#","peakUs":"# + self.peakUs.ToString() + #","qps":"# + self.qps.ToString() +
+			#","bps":"# + self.bps.ToString()
 	}
 }
